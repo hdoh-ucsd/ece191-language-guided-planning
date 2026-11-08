@@ -1,0 +1,13 @@
+[project]
+name = "l-mtr"
+version = "0.1.0"
+description = "Language-guided planning for self-driving cars: MTR forecasts on nuPlan logs, re-ranked by doPlan passenger instructions (UCSD ECE 191)"
+requires-python = ">=3.10"
+# The host-side packages are in requirements.txt (`python3 -m pip install -r requirements.txt`);
+# nothing is installed from this file. The packages under src/ are run from the checkout, with
+# src/ on PYTHONPATH (the `l-mtr` dispatcher and tests/conftest.py put it there).
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+addopts = "-p no:cacheprovider"

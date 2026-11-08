@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# The project's commands. Host commands run the modules of src/commands with this checkout's
+# Python (requirements.txt); container commands go through docker/run-docker.sh.
+#
+#   l-mtr fetch ...               nuPlan logs and city maps out of the public archives (range requests)
+#   l-mtr subset ...              a small ScenarioNet database cut out of a larger one
+#   l-mtr convert [VAR=value ...] nuPlan logs -> ScenarioNet database (nuplan-convert container, CPU);
+#                                 VAR=value pairs become the converter's environment, e.g.
+#                                 NUPLAN_RAW_DIR=/mnt/nuplan/nuplan-v1.1/splits/scenes SCENARIONET_OUT=/mnt/scenarionet/nuplan_scenes
+#   l-mtr mtr DATABASE [ARGS]     pretrained MTR on data/scenarionet/DATABASE (mtr container, GPU); ARGS go to Hydra
+#   l-mtr inspect DATABASE [ARGS] every input and output tensor of the model on that database (mtr container)
+#   l-mtr check                   the checkpoint against the model: missing, unexpected and mismatched tensors
+#   l-mtr toy-nuscenes            the whole MTR path on Valeo4Cast's bundled nuScenes samples (no nuPlan data)
+#   l-mtr word2vec ...            train word2vec on the doPlan text
+#   l-mtr intent ...              the intent classifier and its cross-validation report
+#   l-mtr embedding ...           probe of the embedding space
+#   l-mtr rerank ...              the whole language chain on one database: align, gate, re-rank, evaluate
+#   l-mtr evaluate ...            metrics of one reranked.csv
+#   l-mtr toysim ...              execute the selected trajectories in the toy simulator
+#   l-mtr scene-report ...        per-scene view of a run, moment by moment
+#   l-mtr scene-guide build|compare   the time-stepped guide of a scene; compare runs per moment
+#   l-mtr scene-edit build|compare    obstacles into a scene; MTR's modes before and after
+#   l-mtr shell                   a shell in the mtr container
+#   l-mtr test [AREA|PATH ...]    the test suite (pytest), or an area: `l-mtr test scenes rerank`
+#
+# `l-mtr <command> --help` lists a command's flags. Paths default to data/ and outputs/ (core.paths).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PY="${PYTHON:-python3}"
+
+usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "${BASH_SOURCE[0]}"; }
+
+# Host commands are modules of src/commands (-P: nothing from the working directory shadows them).
+export PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
+run() { local m="$1"; shift; exec "$PY" -P -m "commands.$m" "$@"; }
+# Container commands: docker compose run through the launcher, which knows the images and mounts.
+dock() { exec "$ROOT/docker/run-docker.sh" run "$@"; }
+
+cmd="${1:-help}"; shift || true
+
+case "$cmd" in
+  fetch|subset|word2vec|intent|embedding|rerank|evaluate|toysim) run "$cmd" "$@" ;;
+  scene-report) run scene_report "$@" ;;
+  scene-guide)  run scene_guide "$@" ;;
+  scene-edit)   run scene_edit "$@" ;;
+  convert)
+    env_args=()
+    for kv in "$@"; do
+      [[ "$kv" == *=* ]] || { echo "convert: expected VAR=value, got '$kv'" >&2; exit 2; }
+      env_args+=(-e "$kv")
+    done
+    dock "${env_args[@]}" nuplan-convert ;;
+  mtr)
+    db="${1:?usage: l-mtr mtr DATABASE [hydra args]}"; shift
+    dock -e "SCENARIONET_DIR=/mnt/scenarionet/$db" mtr bash /opt/mtr-scripts/run_inference.sh "$@" ;;
+  inspect)
+    db="${1:?usage: l-mtr inspect DATABASE [inspect_io args, e.g. --plot /mnt/outputs/toy/forecast.png]}"; shift
+    fwd=""; for a in "$@"; do fwd+=" $(printf '%q' "$a")"; done
+    dock -e "SCENARIONET_DIR=/mnt/scenarionet/$db" mtr bash -lc \
+      "python3 /opt/mtr-scripts/inspect_io.py --cache \$SCENARIONET_DIR/cache_test_MTR --outputs \$SCENARIONET_DIR/output_MTR$fwd" ;;
+  check)
+    dock mtr bash -lc 'CKPT=$(find /mnt/weights -name checkpoint_for_val_test.ckpt -print -quit)
+      test -n "$CKPT" || { echo "checkpoint not found under /mnt/weights" >&2; exit 2; }
+      python3 /opt/mtr-scripts/check_checkpoint.py "$CKPT" --compare-model' ;;
+  toy-nuscenes) dock mtr bash /opt/mtr-scripts/toy_nuscenes.sh "$@" ;;
+  shell)        exec "$ROOT/docker/run-docker.sh" shell "$@" ;;
+  test)
+    args=()
+    for a in "$@"; do
+      if [[ -d "$ROOT/tests/$a" ]]; then args+=("$ROOT/tests/$a"); else args+=("$a"); fi
+    done
+    [[ ${#args[@]} -gt 0 ]] || args=("$ROOT/tests")
+    cd "$ROOT" && exec "$PY" -m pytest -q "${args[@]}" ;;
+  -h|--help|help) usage ;;
+  *) echo "unknown command: $cmd" >&2; usage >&2; exit 2 ;;
+esac

@@ -1,3 +1,4 @@
+# The build context is the repository root; the images COPY only src/mtr/ and src/ingest/.
 .git
 __pycache__
 *.pyc
@@ -6,8 +7,10 @@ __pycache__
 *.pth
 *.ckpt
 *.pkl
-weights/
-scenarionet_data/
+data/
 outputs/
-nuplan_data/
-.env
+docs/
+assets/
+tests/
+experiments/
+docker/.env

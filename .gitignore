@@ -1,20 +1,9 @@
-# Machine-specific configuration (copy .env.example to .env)
-.env
+# Language-guided planning: what stays out of the repository.
 
-# Large inputs mounted into the containers at runtime
-weights/
-nuplan_data/
-scenarionet_data/
+# Files
 
-# Build and run logs
-logs/
-
-# Python
-__pycache__/
-*.pyc
-.pytest_cache/
-
-# Binary artefacts (checkpoints, predictions, pickles, embeddings)
+# Checkpoints, predictions, pickles, embeddings and archives: large, and the pipeline regenerates
+# them (README, "Setup" and "Reproducing the pipeline").
 *.pt
 *.pth
 *.ckpt
@@ -23,12 +12,34 @@ __pycache__/
 *.joblib
 *.kv
 
-# Results: keep metrics, reports and figures; drop the bulky per-pair tables
-# and the 910 MB of re-scored prediction tensors.
+# Python bytecode.
+*.py[cod]
+
+# Local settings: docker/.env (a copy of docker/.env.example with this machine's paths).
+.env
+
+# Folders
+
+# The inputs the containers mount: data/weights, data/nuplan, data/scenarionet (13 GB).
+data/
+
+# Image build logs and run logs.
+outputs/logs/
+
+# Results: metrics, reports and figures stay in; the per-pair tables and the re-scored
+# prediction tensors (1.8 GB) are written again by `l-mtr rerank`.
 outputs/**/reranked_pt/
 outputs/**/pairs.csv
 outputs/**/reranked.csv
 outputs/**/reranked_rules.csv
-outputs/doplan_lang_lam*/plots/
 outputs/**/reranked_geometry.csv
+outputs/doplan_lang_lam*/plots/
 outputs/doplan_lang/toysim/toysim.csv
+
+# Python caches, installs and environments.
+__pycache__/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.venv/
