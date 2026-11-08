@@ -1,22 +1,156 @@
 # Language-Guided Planning for Self-Driving Cars
 
 Motion forecasting with MTR on nuPlan driving logs, and re-ranking of the predicted ego
-trajectories with the passenger instructions of the doPlan dataset.
+trajectories with the passenger instructions of the doPlan dataset. A passenger says "make a left
+turn at the next stop sign"; a frozen forecaster offers five scored futures for the next 6 s; the
+instruction, timed to what is in front of the car, picks among them.
 
 UCSD ECE 191 team project, Fall 2026. Team: Hyungjun Doh and Yushan Xian (lead).
-Advisor: Prof. Mohan Trivedi. This repository holds the forecasting pipeline and the language
-re-ranking module. Everything in it was built and verified on one machine: Windows with WSL2 and
-Docker Desktop, NVIDIA RTX 5070 Ti.
+Advisor: Prof. Mohan Trivedi. Everything in this repository was built and verified on one machine:
+Windows with WSL2 and Docker Desktop, NVIDIA RTX 5070 Ti.
 
-1. [What the system does](#1-what-the-system-does)
-2. [Modules](#2-modules)
-3. [Repository layout](#3-repository-layout)
-4. [Results so far](#4-results-so-far)
-5. [Reproducing the pipeline](#5-reproducing-the-pipeline)
-6. [Documentation, and what is not in the repository](#6-documentation-and-what-is-not-in-the-repository)
-7. [Notes and references](#7-notes-and-references)
+![What the system does](assets/media/system_overview.png)
 
-## 1. What the system does
+Contents: [Setup](#setup) · [Commands](#commands) · [Configuration](#configuration) ·
+[What the system does](#what-the-system-does) · [Results](#results) ·
+[Reproducing the pipeline](#reproducing-the-pipeline) · [Tests](#tests) · [Code map](#code-map) ·
+[Known issues](#known-issues) · [Next steps](#next-steps) · [References](#references)
+
+## Setup
+
+Requirements: Windows with WSL2 (Ubuntu) and Docker Desktop with GPU passthrough (Compose 2.30 or
+newer, for `gpus: all`); an NVIDIA RTX 50-series GPU (the images target `sm_120`, CUDA 12.8 and
+PyTorch 2.7.1 live inside them, only the Windows display driver is on the host); Python 3.10 or
+newer on the host for the language side, which needs no GPU.
+
+```bash
+git clone <this repository> && cd ece191-language-guided-planning
+python3 -m pip install -r requirements.txt       # host side: gensim, scikit-learn, pandas, matplotlib; torch only reads the .pt files
+./docker/run-docker.sh setup                     # docker/.env from .env.example; data/ and outputs/
+./docker/run-docker.sh build gpu && ./docker/run-docker.sh run gpu    # CUDA check: GPU name, capability (12, 0), SUCCESS
+./docker/run-docker.sh build mtr                 # Valeo4Cast MTR, its KNN and attention CUDA ops compiled for sm_120 (~10 min)
+./docker/run-docker.sh build nuplan-convert      # nuplan-devkit (Python 3.9) and the ScenarioNet converter, CPU only
+./l-mtr test                                     # 144 tests
+```
+
+Docker Desktop: Settings > General, "Use the WSL 2 based engine"; Settings > Resources > WSL
+Integration, enable the Ubuntu distro; then `docker version && docker compose version` from WSL. If
+`run gpu` fails, fix Docker Desktop's WSL 2 integration, not the MTR code. If the `mtr` build fails
+to compile, keep the log and fix the indicated C++/CUDA API rather than downgrading PyTorch to the
+CUDA 11.8 wheel, which does not support `sm_120`. The `mtr` image fetches Valeo4Cast at commit
+`dce207347c140ed5cdaeac6c217eb00ee0634e71` and patches its loader for nuPlan (`src/mtr/`).
+
+**Weights.** Download `pretrained_weights.zip` from
+https://drive.google.com/drive/folders/1qzHdi6wIexiyrF03pZHPzz5h1LssqeX4 and extract it into
+`data/weights/` (it contains `checkpoint_for_val_test.ckpt`), or point `HOST_WEIGHTS_DIR` in
+`docker/.env` at a folder that holds it. `./l-mtr check` loads it against the model: missing,
+unexpected and mismatched tensors must all be zero.
+
+**Data.** `./l-mtr fetch` pulls single nuPlan logs and city maps out of the official archives with
+HTTP range requests into `data/nuplan/`, so neither the 8.5 GB mini split nor the 150 GB train
+archives are downloaded whole; the doPlan CSV goes to `data/nuplan/doplan/`. Converted databases,
+MTR's cache and its predictions live in `data/scenarionet/<name>/`. The commands for each data set
+are under [Reproducing the pipeline](#reproducing-the-pipeline).
+
+Not in the repository because of size, with the size on the development machine and how to get
+each back:
+
+| Path | Size | How to regenerate |
+|---|---|---|
+| `data/weights/` | 2.8 GB | Download from the Google Drive link above. |
+| `data/nuplan/` | 1.5 GB | `l-mtr fetch` and the doPlan CSV download (Reproducing the pipeline; the Las Vegas map is 0.5 GB of it). |
+| `data/scenarionet/` | 8.5 GB | `l-mtr convert` then `l-mtr mtr` (Reproducing the pipeline); `nuplan_scenes/` is 3.1 GB of it. |
+| `outputs/**/reranked_pt/`, `pairs.csv`, `reranked*.csv`, `word2vec.kv`, `intent_clf.joblib` | 1.8 GB | `l-mtr rerank` on the run's database. |
+| `outputs/logs/` | 6 MB | Image build logs; recreated by building. |
+
+## Commands
+
+`l-mtr`, the dispatcher in the repository root, runs the modules of `src/commands` on the host, or
+the project's containers through `docker/run-docker.sh`; `l-mtr <command> --help` lists a command's
+flags.
+
+| Command | Purpose | Command | Purpose |
+|---|---|---|---|
+| `l-mtr fetch` | nuPlan logs and maps out of the public archives | `l-mtr rerank` | the language chain on one database: align, gate, re-rank, evaluate |
+| `l-mtr convert VAR=value ...` | nuPlan logs → ScenarioNet database (CPU container) | `l-mtr evaluate` | metrics of one `reranked.csv` |
+| `l-mtr mtr DATABASE [ARGS]` | pretrained MTR on a database (GPU container) | `l-mtr toysim` | execute the selected trajectories in the toy simulator |
+| `l-mtr inspect DATABASE` | every input and output tensor of the model | `l-mtr scene-report` | per-scene view of a run, moment by moment |
+| `l-mtr check` | the checkpoint against the model | `l-mtr scene-guide build\|compare` | the time-stepped guide of a scene; runs compared per moment |
+| `l-mtr toy-nuscenes` | the MTR path on the bundled nuScenes samples | `l-mtr scene-edit build\|compare` | obstacles into a scene; MTR's modes before and after |
+| `l-mtr word2vec`, `intent`, `embedding` | word2vec, the intent classifier, the embedding probe | `l-mtr subset` | a small database cut out of a larger one |
+| `l-mtr shell` | a shell in the mtr container | `l-mtr test [AREA]` | the test suite, or one area (`l-mtr test scenes`) |
+
+```bash
+./l-mtr fetch --dest data/nuplan --log 2021.08.24.13.12.55_veh-45_00386_00472 --city us-pa-pittsburgh-hazelwood
+./l-mtr convert                                  # every log of the mini split -> data/scenarionet/nuplan_toy
+./l-mtr mtr nuplan_toy                           # -> data/scenarionet/nuplan_toy/output_MTR/*.pt
+./l-mtr rerank --scenarionet data/scenarionet/nuplan_scenes --out outputs/doplan_scenes --no-pt
+./l-mtr scene-report --scenarionet data/scenarionet/nuplan_scenes --run outputs/doplan_scenes
+./l-mtr toysim --scenarionet data/scenarionet/nuplan_scenes --reranked outputs/doplan_scenes/reranked.csv --out outputs/doplan_scenes/toysim
+./l-mtr scene-guide build --scenarionet data/scenarionet/nuplan_scenes --scene scene7 \
+    --texts experiments/scenes/scene7/texts.csv --out outputs/doplan_scenes/scenes/scene7
+```
+
+### Options
+
+The command line names the database, the run and the scene; every threshold and weight is in the
+[configuration](#configuration) files.
+
+| Option | Description |
+|---|---|
+| `--scenarionet DIR` | a ScenarioNet database: `dataset_summary.pkl` and `output_MTR/` (`data/scenarionet/<name>`) |
+| `--nuplan DIR`, `--csv FILE`, `--scenes FILE` | nuPlan root, doPlan CSV (or a copy with a guide merged in), scenes table; defaults `data/nuplan`, its `doplan/release_annotationsV1.csv`, `experiments/scenes/scenes.csv` |
+| `--out DIR`, `--run DIR` | where a run writes (`outputs/<run>`); the run a report, a simulation or a comparison reads |
+| `--exclude-log LOG` | hold a log out of word2vec and classifier training (repeatable; replaces the six evaluation logs and forces retraining) |
+| `--lam`, `--compat map\|geometry`, `--no-pt`, `--retrain` | `rerank`: fusion exponent, compatibility source, skip the 910 MB of re-scored `.pt` copies, retrain the models |
+| `--scene NAME`, `--texts FILE`, `--merged-csv FILE` | `scene-guide build`: the scene of `--scenes`, its landmark wording, the release CSV with the guide merged in |
+| `--obstacles FILE` | `scene-edit build`: the JSON list of obstacles |
+| `--horizon-s`, `--tol-s`, `--plot-every-s` | `scene-report`: how long after the scene start, the match tolerance, the plot spacing |
+| `--max-pairs N`, `--seed` | `toysim`: a random sample of pairs |
+
+The container commands take their knobs as `VAR=value` words (`l-mtr convert`) or trailing Hydra
+arguments (`l-mtr mtr`, which caps a run at `debug_max_nb_scenarios=2` unless told otherwise):
+
+| Converter variable | Effect |
+|---|---|
+| `NUPLAN_RAW_DIR`, `SCENARIONET_OUT`, `NUM_WORKERS` | input split under `/mnt/nuplan`, output database under `/mnt/scenarionet`, workers |
+| `NUPLAN_SCENARIO_TOKENS=<tok>,<tok>` | one scenario per `lidar_pc` token instead of every tagged frame of the logs |
+| `NUPLAN_DEFAULT_WINDOW=true` | 20 s from the anchor frame with no offset, so the scenario starts at the token's frame |
+| `NUPLAN_INCLUDE_EDGE_SCENES=true` | keep the first two and the last two scenes of a log (about 15 s each), which the devkit's query drops |
+| `NUPLAN_TIMESTAMP_THRESHOLD_S`, `NUPLAN_REMOVE_INVALID_GOALS=true` | spacing between scenarios of one type (upstream 20 s); restore the devkit's mission-goal filter |
+
+## Configuration
+
+Every tunable number is a field of `Config` in `src/core/config.py`, which every stage reads;
+`GuideConfig` in `src/scenes/guide.py` holds the stage rules of the time-stepped guide. The inputs a
+scene run takes are files under `experiments/scenes/`. Nothing is read from the environment but the
+two roots.
+
+| Where | What it sets |
+|---|---|
+| `src/core/config.py`, word2vec | vector size 100, window 5, minimum count 2, 50 epochs, skip-gram, 10 negatives, seed 0 |
+| `src/core/config.py`, timing | doPlan frame 0.2 s; 21 past states, row 20 is "now"; a prediction every 0.5 s |
+| `src/core/config.py`, geometry (v1 table) | turn 2 m or 30 deg, lane change 1.5 m under 20 deg, straight within 1.5 m and 15 deg, stop under 3 m, floor 0.02 |
+| `src/core/config.py`, gate and fusion | a plausible mode scores >= 0.05; a fork is 4 m or 20 deg of spread; lambda 1.0 |
+| `src/core/config.py`, lane graph | assignment within 3 m and 90 deg, inside bonus 1 m, 2 s tail, neighbour move 1.5, route cap 8, stop under 1 m/s; compatibility from `map` (or `geometry`) |
+| `src/core/config.py`, evaluation and simulator | compliance 1 m, 1000 bootstrap draws, 12 example plots; 0.1 s step, 4 m/s² acceleration, curvature 0.2, look-ahead 3 to 10 m, ego 5.176 x 2.297 m, off-lane 2 m |
+| `src/core/config.py`, `EVAL_LOGS` | the six doPlan logs held out of word2vec and classifier training |
+| `src/scenes/guide.py`, `GuideConfig` | standstill 1 m/s; turn 10 deg over 2 s; stop trigger 35 m; minimum stage 0.5 s; lead vehicle within 1.8 m of the path and 80 m |
+| `experiments/scenes/scenes.csv` | the scenes: `scene, clip_id, start_us` (a nuPlan log and a lidar timestamp in microseconds) |
+| `experiments/scenes/<scene>/texts.csv` | `stage, instruction`: the guide's wording with the scene's landmarks |
+| `experiments/scenes/<scene>/obstacles.json` | the obstacles of `scene-edit build` (fields below) |
+| `docker/.env` | the host folders the containers mount: `HOST_WEIGHTS_DIR`, `HOST_NUPLAN_DIR`, `HOST_SCENARIONET_DIR`, `HOST_RESULTS_DIR` |
+| `LMTR_DATA`, `LMTR_OUTPUTS` | environment variables that move `data/` and `outputs/` (`src/core/paths.py`) |
+
+Obstacle fields: `id`, `kind` (`VEHICLE`, `PEDESTRIAN`; `TRAFFIC_CONE` is replayed by the simulator
+but UniTraj maps it to an unset type and drops it from the encoder input), `t_on` / `t_off` (scene
+seconds), `anchor_t` (when the placement is measured, default `t_on`), `ahead_m` along the ego's
+recorded path, `lateral_m` (+ left), `speed_mps` (0 parked, else it moves forward along the path),
+optional `length_m` / `width_m` / `height_m`. The ego's recorded track and the map are not changed,
+so ADE against the recorded future is not meaningful for an edited scene; use the clearance and
+collision columns of `obstacle_compare.md` and `toysim.md`.
+
+## What the system does
 
 A passenger says "make a left turn at the next stop sign". A motion forecaster already predicts
 several plausible futures for the ego vehicle, each with a probability. This project asks whether
@@ -26,8 +160,6 @@ The forecaster is MTR (Motion Transformer) as packaged by Valeo4Cast / UniTraj, 
 not retrained here. It takes 2 s of history (21 states at 10 Hz) plus the map and predicts
 5 candidate trajectories ("modes") over the next 6 s (60 states), each with a score. The language
 side turns an instruction into an intent distribution and re-scores the 5 modes.
-
-![What the system does](docs/figures/system_overview.png)
 
 *Solid boxes and arrows are implemented; dashed ones are planned. (1) nuPlan logs give agent
 history and the vector map, doPlan gives instruction text with annotation windows; scenario
@@ -53,7 +185,7 @@ nuPlan .db logs + city maps ──► nuplan-convert (CPU image) ──► Scena
 doPlan instructions ──► word2vec ──► intent classifier ──► P(intent) ─┤
 (text + time windows)                 turn_left / turn_right /        │
                                       lane_left / lane_right /        ▼
-                                      stop / straight / other   doplan_lang (host Python):
+                                      stop / straight / other   src/ (host Python):      
                                                                 align, gate, re-rank, evaluate
 ```
 
@@ -72,40 +204,45 @@ Three ideas carry the re-ranking:
   refer to manoeuvres that start a median 24.6 s after they are spoken, far beyond MTR's 6 s
   horizon.
 
-## 2. Modules
-
-### 2.1 Software
+### Modules
 
 | Module | Where | What it does |
 |---|---|---|
-| CUDA / PyTorch base image | `Dockerfile` (target `gpu`) | CUDA 12.8.1 + PyTorch 2.7.1 built for Blackwell (`sm_120`). `scripts/gpu_smoke.py` proves GPU access. |
-| MTR image | `Dockerfile` (target `mtr`) | Valeo4Cast at a pinned commit with its KNN and attention CUDA extensions compiled for PyTorch 2.7. `scripts/patch_valeo4cast_for_nuplan.py` adds the nuPlan map types. |
-| nuPlan converter image | `Dockerfile.nuplan`, `scripts/convert_nuplan.sh`, `scripts/patch_nuplan_convert.py` | nuplan-devkit (Python 3.9) plus the ScenarioNet converter, patched to work with one city map and short logs. |
-| Data fetcher | `scripts/fetch_nuplan_toy.py` | Pulls single logs and maps out of the official nuPlan archives with HTTP range requests, so neither the 8.5 GB mini split nor the 150 GB train archives are downloaded whole. |
-| Inference and inspection | `scripts/run_inference.sh`, `scripts/toy_nuscenes.sh`, `scripts/inspect_io.py`, `scripts/plot_prediction.py`, `scripts/check_checkpoint.py`, `scripts/check_ops.py` | Run the pretrained model, verify the checkpoint and the CUDA ops, report every input and output tensor, plot forecasts. |
-| Language re-ranking | `scripts/doplan_lang/` | The doPlan side: text, word2vec, intent classifier, alignment, geometry, gate and fusion, metrics (table below). |
-| Tests | `scripts/doplan_lang/tests/` | 144 pytest tests: unit tests per module (synthetic lane graph, fake predictions, box overlap) plus an end-to-end run on the toy log. |
+| CUDA / PyTorch base image | `docker/Dockerfile` (target `gpu`) | CUDA 12.8.1 + PyTorch 2.7.1 built for Blackwell (`sm_120`). `src/mtr/gpu_smoke.py` proves GPU access. |
+| MTR image | `docker/Dockerfile` (target `mtr`), `src/mtr/` | Valeo4Cast at a pinned commit with its KNN and attention CUDA extensions compiled for PyTorch 2.7; `patch_valeo4cast.py` adds the nuPlan map types; `run_inference.sh`, `inspect_io.py`, `check_checkpoint.py`, `check_ops.py`, `plot_prediction.py` run the model, verify the checkpoint and the ops, report every tensor, plot forecasts. |
+| nuPlan converter image | `docker/Dockerfile.nuplan`, `src/ingest/` | nuplan-devkit (Python 3.9) plus the ScenarioNet converter, patched (`patch_convert.py`) to work with one city map, short logs and chosen tokens; `convert.sh` runs it. |
+| Data fetcher | `src/ingest/fetch.py` | Pulls single logs and maps out of the official nuPlan archives with HTTP range requests. |
+| Core | `src/core/` | `paths.py`: the data and output roots; `config.py`: every tunable number and name. |
+| Language | `src/language/` | `text.py`, `word2vec.py`, `intent.py`, `embedding_space.py`: instruction text to an intent distribution. |
+| Scenario | `src/scenario/` | `align.py`: doPlan windows, nuPlan logs and MTR predictions on one clock; `lanes.py`: the lane graph of a scenario. |
+| Re-ranking | `src/rerank/` | `geometry.py`, `fusion.py`, `evaluate.py`, `pipeline.py`: features, gate and fusion, metrics, the chain. |
+| Scenes | `src/scenes/` | `report.py`, `changed.py`, `guide.py`, `edit.py`: per-scene reports, the time-stepped guide, obstacles. |
+| Simulator | `src/sim/toysim.py` | Executes a selected trajectory among the replayed agents and scores it. |
+| Commands | `src/commands/` | One module per `l-mtr` command (argparse), `options.py` for the shared flags. |
+| Tests | `tests/` | 144 pytest tests mirroring `src/` ([tests/README.md](tests/README.md)). |
 
-`scripts/doplan_lang/`, in pipeline order:
+The host-side packages, in pipeline order:
 
 | File | Role |
 |---|---|
-| `text.py` | Instruction normalisation, tokens, clause splitting, keyword intent rules (weak labels). |
-| `train_word2vec.py` | Trains gensim skip-gram word2vec on doPlan text; writes `word2vec.kv` and a report. |
-| `intent.py` | Mean-word2vec clause vectors and the logistic-regression intent classifier; 5-fold CV report. |
-| `align.py` | Puts doPlan time windows and MTR predictions on the same nuPlan log clock (verified to 3 mm). |
-| `geometry.py` | Per-mode ego-frame features (lateral offset, heading change, length) and intent compatibility: from lane labels (default) or from the v1 sigmoid table. |
-| `rerank.py` | Decision-point gate and log-linear fusion of MTR scores with compatibility. |
-| `evaluate.py` | Top-1 ADE/FDE, minADE, directional and lane compliance, counterfactual consistency, cluster-bootstrap CIs, example plots. |
-| `run_all.py` | One command for the whole chain on a ScenarioNet database. |
-| `embedding_space.py` | Probe of the learned embedding space (left/right axis, representative commands). |
-| `scene_report.py` | Per-scene view: MTR modes from a given log timestamp onwards, before and after re-ranking (5.8). |
-| `scene_paths.py` | Original (MTR top-1) vs re-ranked top-1 path at every moment where it changed, drawn on the recorded drive and the lane geometry, with the geometry of both modes (5.8). |
-| `lanes.py` | Lane graph of a ScenarioNet scenario: which lane a point is on, the cheapest route between two lanes, and the manoeuvre label of a trajectory (turn, lane change, straight, stop) read off the map rather than off ego-frame thresholds (4.2, 4.3). |
-| `toysim.py` | Toy simulator: pure-pursuit tracker on a kinematic bicycle executes a selected 6 s trajectory among agents replayed from the log; scores completion, collision, off-lane, comfort and tracking error (4.2, 4.3, 5.7). |
-| `config.py` | Every tunable number and name in one place. |
+| `language/text.py` | Instruction normalisation, tokens, clause splitting, keyword intent rules (weak labels). |
+| `language/word2vec.py` | Trains gensim skip-gram word2vec on doPlan text; writes `word2vec.kv` and a report. |
+| `language/intent.py` | Mean-word2vec clause vectors and the logistic-regression intent classifier; 5-fold CV report. |
+| `language/embedding_space.py` | Probe of the learned embedding space (left/right axis, representative commands). |
+| `scenario/align.py` | Puts doPlan time windows and MTR predictions on the same nuPlan log clock (verified to 3 mm); finds a log's `.db`. |
+| `scenario/lanes.py` | Lane graph of a ScenarioNet scenario: which lane a point is on, the cheapest route between two lanes, the manoeuvre label of a trajectory (turn, lane change, straight, stop) read off the map; the map drawing shared by the figures. |
+| `rerank/geometry.py` | Per-mode ego-frame features (lateral offset, heading change, length) and intent compatibility: from lane labels (default) or from the v1 sigmoid table. |
+| `rerank/fusion.py` | Decision-point gate and log-linear fusion of MTR scores with compatibility; reads the prediction files. |
+| `rerank/evaluate.py` | Top-1 ADE/FDE, minADE, directional and lane compliance, counterfactual consistency, cluster-bootstrap CIs, example plots. |
+| `rerank/pipeline.py` | The whole chain on a ScenarioNet database (`l-mtr rerank`). |
+| `scenes/report.py` | Per-scene view: MTR modes from a given log timestamp onwards, before and after re-ranking. |
+| `scenes/changed.py` | Original (MTR top-1) against re-ranked top-1 path at every moment where it changed, on the recorded drive and the lane geometry. |
+| `scenes/guide.py` | Time-stepped guide: what the ego sees per step, stages of the drive, one instruction per stage as doPlan rows. |
+| `scenes/edit.py` | Obstacles at a chosen time and place into a scenario; the edited database; MTR's modes before and after. |
+| `sim/toysim.py` | Toy simulator: pure-pursuit tracker on a kinematic bicycle executes a selected 6 s trajectory among agents replayed from the log; scores completion, collision, off-lane, comfort and tracking error. |
+| `core/config.py`, `core/paths.py` | Every tunable number and name; the data and output roots. |
 
-### 2.2 Hardware and environment
+### Hardware and environment
 
 - NVIDIA RTX 5070 Ti (Blackwell, compute capability 12.0). Needs CUDA 12.8 and PyTorch 2.7.1
   (cu128); the CUDA 11.8 wheels the upstream code targets do not support it.
@@ -117,35 +254,9 @@ Three ideas carry the re-ranking:
 - The language module runs on the host in plain Python (gensim 4.4, scikit-learn 1.7). It needs
   torch only to read the prediction files.
 
-## 3. Repository layout
+## Results
 
-```
-.
-├── Dockerfile               # gpu and mtr image targets
-├── Dockerfile.nuplan        # nuplan-convert image
-├── compose.yaml             # services: nuplan-convert, gpu, mtr (mounts come from .env)
-├── .env.example             # host paths for weights, data and outputs (copy to .env)
-├── scripts/                 # everything the images run, plus host-side tools
-│   ├── doplan_lang/         # language re-ranking package (+ tests/)
-│   └── ...
-├── docs/
-│   ├── figures/             # system diagram (section 1)
-│   └── superpowers/
-│       ├── specs/...-design.md  # design document for the re-ranking (sections 1 to 9)
-│       └── plans/...-rerank.md  # implementation plan with execution notes per task
-└── outputs/                 # committed: metrics, reports and figures (bulk files are ignored)
-    ├── doplan_lang/         # main run (lambda = 1) with plots/ and embedding_space/
-    ├── doplan_lang_lam*/    # lambda sweep (0.5, 2, 4): metrics only
-    ├── doplan_scenes/       # scene run of 2026-10-26 (4.3, 5.8): metrics, scenes.csv, scenes/<scene>/
-    └── *_io_report.txt, *.png   # MTR input/output reports and forecast plots on the toy logs
-```
-
-Not in the repository because of size: `weights/`, `nuplan_data/`, `scenarionet_data/`, `logs/`
-and the bulky parts of `outputs/`. Section 6 says how to regenerate each one.
-
-## 4. Results so far
-
-### 4.1 Forecasting pipeline (verified 2026-10-17)
+### Forecasting pipeline (verified 2026-10-17)
 
 All three images build and run. The pretrained checkpoint loads with zero missing or mismatched
 tensors. On one Pittsburgh mini-split log, converted by `nuplan-convert` and predicted by `mtr`,
@@ -153,12 +264,12 @@ the first two scenarios yield 1049 prediction files covering 59 agents (vehicles
 one cyclist) at up to 29 prediction times each. Median minADE against the recorded futures is
 about 0.5 m.
 
-![MTR forecast on the Pittsburgh toy log](outputs/nuplan_toy_forecast.png)
+![MTR forecast on the Pittsburgh toy log](outputs/toy/nuplan_toy_forecast.png)
 
 *One agent on the Pittsburgh log: observed history, recorded future (dashed) and MTR's five modes
 with their probabilities.*
 
-### 4.2 Language re-ranking (run of 2026-10-24)
+### Language re-ranking (run of 2026-10-24)
 
 Data: six doPlan-annotated nuPlan mini logs (three Singapore, three Pittsburgh), 411 scenarios,
 12,688 ego predictions, 90 instructions, 77,127 (instruction, prediction) pairs. The alignment
@@ -199,7 +310,7 @@ future (dashed) continues straight: the turn comes later in the instruction's wi
 
 #### Lane-grounded re-run (2026-10-27)
 
-The scene run of section 4.3 showed that the v1 compatibility table (ego-frame lateral offset and
+The scene run of the Las Vegas scenes run showed that the v1 compatibility table (ego-frame lateral offset and
 final heading) can credit a stopping mode as a turn and a 2 m drift as a lane change. The second
 iteration (`docs/superpowers/specs/2026-10-26-lane-grounded-metric-and-toysim-design.md`) reads
 what a mode does off the lane graph of the ScenarioNet scenario instead: the lane under the ego,
@@ -256,12 +367,12 @@ not react, so every collision after the ego leaves the recorded path is pessimis
 Next step: event and landmark tracking ("stage tracking" in section 9 of the design document),
 which applies an instruction only once the event it refers to (the stop sign, the light) is near.
 
-### 4.3 Two Las Vegas scenes by start timestamp (run of 2026-10-26)
+### Two Las Vegas scenes by start timestamp (run of 2026-10-26)
 
 A teammate named scenes the way an evaluation sheet does: a nuPlan log and a start timestamp in
 microseconds. This run took the two scenes they suggested starting with (Scene 1 and Scene 7 of
 their list) through the whole chain: fetch, convert, MTR, re-rank, per-scene report. The commands
-are in section 5.8 and the outputs in `outputs/doplan_scenes/`.
+are in "Running on specific scenes" and the outputs in `outputs/doplan_scenes/`.
 
 | | Scene 1 | Scene 7 |
 |---|---|---|
@@ -275,18 +386,18 @@ are in section 5.8 and the outputs in `outputs/doplan_scenes/`.
 
 Both start timestamps are exact `lidar_pc` timestamps, so the scenes come from nuPlan itself,
 not from doPlan frames. Both sit in the first scenes of their logs, which the devkit's scenario
-query silently drops; the three converter knobs of section 5.8 were added for this run.
+query silently drops; the three converter knobs of "Running on specific scenes" were added for this run.
 
 What ran, in order (20 min of wall clock, 17:31 to 17:51; the path comparison was added at 22:06):
 
 | step | what happened |
 |---|---|
-| images | Both project images had to be rebuilt (from the build cache, a few minutes); the converter image twice more as the knobs of section 5.8 were added. |
-| fetch | Both logs and the Las Vegas map (524 MB) were range-read from the public bucket, about 0.7 GB transferred. The first attempt failed at the verification step (train logs say `las_vegas` in `log.location`; the script now checks `log.map_version`, see 5.8). |
+| images | Both project images had to be rebuilt (from the build cache, a few minutes); the converter image twice more as the knobs of "Running on specific scenes" were added. |
+| fetch | Both logs and the Las Vegas map (524 MB) were range-read from the public bucket, about 0.7 GB transferred. The first attempt failed at the verification step (train logs say `las_vegas` in `log.location`; the script now checks `log.map_version`, see Known issues). |
 | convert | `NUPLAN_SCENARIO_TOKENS` with the two anchor tokens, `NUPLAN_DEFAULT_WINDOW=true`, `NUPLAN_INCLUDE_EDGE_SCENES=true`: 2 scenarios of 20 s. |
 | MTR | 461 batches in 43 s on the GPU; 3683 prediction files, 80 of them ego (40 per scenario, every 0.5 s). |
-| re-rank | `run_all` with both logs held out of word2vec and classifier training. Alignment check 2 of 2 scenarios at 0.000 m. 197 (prediction, instruction) pairs, all on Scene 7's log (Scene 1's log has one annotation, with no prediction inside its window); gate open on 91% of pairs; classifier and rule label disagree on 20%. |
-| report | `scene_report`: 21 moments per scene, nearest prediction within 0 ms (Scene 1) and 4 ms (Scene 7) of the nominal moment; original-vs-changed path figures and tables (`scene_paths.py`). |
+| re-rank | `l-mtr rerank` with both logs held out of word2vec and classifier training. Alignment check 2 of 2 scenarios at 0.000 m. 197 (prediction, instruction) pairs, all on Scene 7's log (Scene 1's log has one annotation, with no prediction inside its window); gate open on 91% of pairs; classifier and rule label disagree on 20%. |
+| report | `l-mtr scene-report`: 21 moments per scene, nearest prediction within 0 ms (Scene 1) and 4 ms (Scene 7) of the nominal moment; original-vs-changed path figures and tables (`scenes/changed.py`). |
 
 The run-level numbers (`outputs/doplan_scenes/metrics.md`) cover one log and 40 moments, so they
 are an example rather than a result; the per-scene reports are the point of the run. The table
@@ -331,7 +442,7 @@ What remains under the lane-grounded table, read from the changed-moments table:
   `other`) picks a stopping mode at six moments. At 0.5 to 3.5 s the driver is still in the right
   turn and the error rises (1.1 -> 3.2 m up to 0.9 -> 5.3 m); at 8.5 to 10 s the driver is braking
   and it falls (5.7 -> 3.5, 5.4 -> 0.5, 4.8 -> 1.4 m). Same instruction, right geometry, wrong
-  then right timing: the temporal mismatch of section 4.2, now for a stop.
+  then right timing: the temporal mismatch of the language re-ranking results, now for a stop.
 - "switch one lane to the left" at 4.5 and 6.0 s picks the lane-change mode (label `lane_left`)
   that the driver did not take within 6 s (0.7 -> 1.9, 2.4 -> 4.6 m).
 - "switch into the second right most lane" no longer changes anything. By the map, the modes
@@ -361,17 +472,17 @@ Follow-ups from this run: stage tracking (apply an instruction only when its sto
 is near), and the rest of the teammate's scene list, with an instruction for scenes like Scene 1
 where doPlan has no text at the start.
 
-### 4.4 Time-stepped guide on Scene 7 (run of 2026-11-07)
+### Time-stepped guide on Scene 7 (run of 2026-11-07)
 
 The runs above apply an instruction to every prediction inside its doPlan window. The windows are
 long (Scene 7: 42 to 67 s) and say nothing about *when* the stop sign, the light or the car ahead
 is actually in front of the ego, which is why "get behind the black suv at the stoplight" picked a
-stopping mode during the right turn in section 4.3. This run gives the re-ranker a guide per time
+stopping mode during the right turn in the Las Vegas scenes run. This run gives the re-ranker a guide per time
 step instead, built from what is in front of the car in the scene's own scenario. The camera video
 of the clip is not in the repository; the converted scenario (201 steps at 10 Hz from 2 s before
 the start timestamp, 94 other agents, the lane graph) stands in for it. The log's traffic-light
 table is empty for these frames, so the light is inferred from the ego coming to rest 10 m before
-the end of its lane at the intersection. Code: `scripts/doplan_lang/scene_guide.py`; design note:
+the end of its lane at the intersection. Code: `src/scenes/guide.py` (`l-mtr scene-guide`); design note:
 `docs/superpowers/specs/2026-11-07-time-stepped-guide-design.md`; outputs in
 `outputs/doplan_scenes/scenes/scene7/scene7_guide.*` and `outputs/doplan_scenes_guided/`.
 
@@ -380,7 +491,7 @@ the end of its lane at the intersection. Code: `scripts/doplan_lang/scene_guide.
 over the next 2 s; a stop stage from the moment the stop line is within 35 m until the standstill;
 runs of 0.5 s or less merge into the next. Each stage carries one instruction, worded with the
 scene's landmarks (`scene7_texts.csv`), and the stages are written as doPlan-schema rows (frames at
-5 per second), so `run_all.py` runs unchanged with the release CSV in which the clip's seven doPlan
+5 per second), so `l-mtr rerank` runs unchanged with the release CSV in which the clip's seven doPlan
 rows are replaced by these four:
 
 | stage | from (s) | to (s) | trigger | instruction | intent |
@@ -408,7 +519,7 @@ The lead vehicle is the SUV-sized car that is 44 m ahead once the turn is done; 
 the light at 6 to 8 s and leaves the lane, so by the time the ego stops there is nothing in front
 of it. The two pedestrians walk towards the ego on the right-hand sidewalk 2.7 m from its path.
 
-**Experiment arms.** MTR alone; the doPlan windows (the run of section 4.3, re-reported here to
+**Experiment arms.** MTR alone; the doPlan windows (the run of the Las Vegas scenes run, re-reported here to
 12 s); and the time-stepped guide, with the same word2vec and classifier copied from that run,
 the same lambda (1.0), gate and lane-grounded compatibility. 25 moments every 0.5 s from the scene
 start to 12 s, each with a full 6 s recorded future (`outputs/doplan_scenes_guided/compare.md`).
@@ -436,33 +547,33 @@ moment for the three arms (where a run has no active instruction it keeps MTR's 
 What changed, read from the figure and `outputs/doplan_scenes_guided/scenes/scene7/scene7.md`:
 
 - 0.5 to 3.5 s: the stop instruction no longer exists during the turn, so the 1.1 -> 3.2 m to
-  0.9 -> 5.3 m losses of section 4.3 are gone; "take a right at the stop sign" confirms MTR's turn.
+  0.9 -> 5.3 m losses of the Las Vegas scenes run are gone; "take a right at the stop sign" confirms MTR's turn.
 - 4.0 to 5.5 s: "keep going straight in this lane" suppresses the left-drifting mode that MTR
   ranks first (5.0 s: 1.9 -> 1.0 m; 5.5 s: 2.4 -> 0.7 m) and costs 0.2 m at 4.0 s, where the
   straight mode it picks is shorter than the drive. The doPlan arm's "switch one lane to the left"
   had pushed the other way (4.5 and 6.0 s).
 - 8.5 to 10.5 s: the stop stage picks a stopping mode at four moments (8.5 s: 5.7 -> 3.5 m;
   9.5 s: 5.4 -> 0.5 m; 10.0 s: 4.8 -> 1.4 m; 10.5 s: 6.6 -> 2.0 m). The same picks were the "lucky"
-  gains of section 4.3; here they are timed by the stop line. At 7.5 and 8.0 s the gate is closed
+  gains of the Las Vegas scenes run; here they are timed by the stop line. At 7.5 and 8.0 s the gate is closed
   or no plausible mode stops, at 9.0 s MTR's top-1 already stops by the label but not by the path,
   and from 11 s on MTR's own top-1 is the stopping mode.
 
 Caveats. The stage boundaries come from the recorded drive, so the guide has oracle timing: this
 is the headroom of a time-aware guide on one scene, not a trigger that runs on its own. The guided
 run's one simulated collision is at -2 s (outside the table): the same sharper right turn through
-the pedestrian at the corner as in section 4.3, so timing alone does not fix a mode that cuts the
+the pedestrian at the corner as in the Las Vegas scenes run, so timing alone does not fix a mode that cuts the
 corner; a collision check on the candidates and automatic triggers (light state, a stopped lead
 vehicle) are the next steps.
 
-### 4.5 Video input -> environment -> encoder input: a parked car added to Scene 7 (run of 2026-11-07)
+### Video input -> environment -> encoder input: a parked car added to Scene 7 (run of 2026-11-07)
 
 The question behind this run: can we put an obstacle into the scene at a time and place of our
 choosing, feed the changed environment to MTR's encoder, and see a difference? The pipeline is
-`scripts/doplan_lang/scene_edit.py` (design note
+`src/scenes/edit.py` (`l-mtr scene-edit`; design note
 `docs/superpowers/specs/2026-11-07-scene-edit-obstacles-design.md`). The video supplies the frame of
 reference, not pixels: the scene (clip id, start timestamp) selects the converted scenario, and the
 obstacle is specified in video terms, seconds from the scene start and metres ahead of and beside
-the car at a chosen video time (`outputs/doplan_scenes/scenes/scene7/scene7_obstacles.json`).
+the car at a chosen video time (`experiments/scenes/scene7/obstacles.json`).
 
 ```
 scene (clip + start)  ──►  ScenarioNet scenario  ──►  + obstacle tracks  ──►  edited database
@@ -480,8 +591,8 @@ who never saw it, passes that spot at about 9.3 s. Three things had to hold for 
 environment to reach the encoder, and all three were checked:
 
 - The edited pickle loads in the MTR container. Host numpy 2 writes `numpy._core` module paths
-  that the container's numpy 1 cannot import, so `scene_edit` pickles with the numpy 1 paths and
-  writes the converter's nested database layout (`scenarionet_data/nuplan_scenes_edit/`).
+  that the container's numpy 1 cannot import, so `scenes/edit.py` pickles with the numpy 1 paths and
+  writes the converter's nested database layout (`data/scenarionet/nuplan_scenes_edit/`).
 - The obstacle is in the encoder's input. In the UniTraj cache, the ego sample at 5.0 s holds the
   car as one of 38 agents with history: 25.1 m ahead, 0.2 m right of the ego's axis, stationary
   over its 21-step history, vehicle one-hot; at 8.0 s it is 7.4 m ahead.
@@ -491,7 +602,7 @@ environment to reach the encoder, and all three were checked:
 **The guide reacts as intended.** The timeline of the edited scenario sees the parked car as a
 stopped lead vehicle 34 m ahead at 3.0 s, and the stage rules open an obstacle stop stage from
 3.0 to 9.3 s ("Slow down and stop behind the car ahead."), after which the stop-line stage of
-section 4.4 resumes. This trigger is observable, not oracle: it comes from the obstacle, not from
+the time-stepped guide run resumes. This trigger is observable, not oracle: it comes from the obstacle, not from
 the recorded drive.
 
 **MTR does not brake for it.** `outputs/doplan_scenes_edit/obstacle_compare.md`, 19 moments with
@@ -527,135 +638,44 @@ compatibility table so that a safe mode is preferred whenever MTR does offer one
 ADE against the recorded future is not a valid score for the edited scene, since the driver never
 saw the car; the clearance and collision columns are the measure.
 
-## 5. Reproducing the pipeline
+## Reproducing the pipeline
 
-### 5.0 Prerequisites (Windows + WSL2)
+Setup first ([Setup](#setup)): the three images, the weights in `data/weights/`, `requirements.txt`
+on the host. Every step below ran on the development machine; the outputs that each step writes are
+committed under `outputs/` except the bulky files listed in Setup.
 
-1. Install and start [Docker Desktop for Windows](https://docs.docker.com/desktop/features/gpu/).
-2. Docker Desktop > Settings > General: enable **Use the WSL 2 based engine**.
-3. Docker Desktop > Settings > Resources > WSL Integration: enable your Ubuntu distro.
-4. From your WSL Ubuntu shell: `docker version && docker compose version`.
-   Docker Compose **2.30 or newer** is required for `gpus: all`.
-5. Confirm GPU access before building anything:
-
-   ```bash
-   docker run --rm --gpus all nvidia/cuda:12.8.1-base-ubuntu22.04 nvidia-smi
-   ```
-
-You do not need `nvcc` or PyTorch on the host. The NVIDIA display driver stays on Windows.
-
-### 5.1 Clone and build the GPU image
+### Check the checkpoint and run inference
 
 ```bash
-git clone <this repository> ~/projects/valeo_mtr_docker
-cd ~/projects/valeo_mtr_docker
-cp .env.example .env
-mkdir -p weights scenarionet_data outputs nuplan_data
-
-docker compose build gpu
-docker compose run --rm gpu
+./l-mtr check                                    # missing, unexpected and mismatched tensors: all zero
+./l-mtr mtr nuplan_toy                           # -> data/scenarionet/nuplan_toy/output_MTR/*.pt, capped at 2 scenarios
+./l-mtr mtr nuplan_toy debug_max_nb_scenarios=100     # extra words go to Hydra
+./l-mtr toy-nuscenes                             # the same path on Valeo4Cast's nuScenes samples, no nuPlan data:
+                                                 #   outputs/toy/toy_io_report.txt (every field with its shape), toy_forecast.png
+./l-mtr shell                                    # inside: nvidia-smi ; python3 /opt/mtr-scripts/gpu_smoke.py
 ```
 
-Expected: the GPU name, `CUDA True`, capability `(12, 0)` and
-`SUCCESS: CUDA matrix multiply executed on the GPU.` If this fails, fix Docker Desktop's WSL 2
-integration, not the MTR code.
+If loading the checkpoint fails on trusted Lightning metadata and you trust the file,
+`check_checkpoint.py` accepts `--unsafe-trusted-file`. `run_inference.sh` reads `$SCENARIONET_DIR`
+(what `l-mtr mtr DATABASE` sets), so several databases live side by side under `data/scenarionet/`.
 
-### 5.2 Build the MTR image
-
-```bash
-docker compose build mtr
-```
-
-This fetches Valeo4Cast at commit `dce207347c140ed5cdaeac6c217eb00ee0634e71`, installs its
-Python packages, applies the nuPlan loader patch and compiles its KNN and attention CUDA
-extensions for `TORCH_CUDA_ARCH_LIST=12.0`. If compilation fails, keep the build log and fix the
-indicated C++/CUDA API rather than downgrading PyTorch to the original CUDA 11.8 wheel, which does
-not support `sm_120`.
-
-### 5.3 Weights and data
-
-Download `pretrained_weights.zip` from
-https://drive.google.com/drive/folders/1qzHdi6wIexiyrF03pZHPzz5h1LssqeX4 and extract it into
-`./weights/` (it contains `checkpoint_for_val_test.ckpt`). Alternatively set `HOST_WEIGHTS_DIR`
-in `.env` to an absolute WSL path that holds the extracted checkpoint.
-
-`.env` holds the host paths the containers mount (defaults shown):
-
-```
-HOST_WEIGHTS_DIR=./weights
-HOST_SCENARIONET_DIR=./scenarionet_data
-HOST_RESULTS_DIR=./outputs
-HOST_NUPLAN_DIR=./nuplan_data      # raw nuPlan logs and maps for the converter
-```
-
-`run_inference.sh` reads `$SCENARIONET_DIR` (default `/mnt/scenarionet`), so several ScenarioNet
-databases can live side by side under that mount.
-
-### 5.4 Check the checkpoint
-
-```bash
-docker compose run --rm mtr bash -lc '
-  CKPT=$(find /mnt/weights -name checkpoint_for_val_test.ckpt -print -quit)
-  test -n "$CKPT" || { echo "checkpoint not found" >&2; exit 2; }
-  python3 /opt/mtr-scripts/check_checkpoint.py "$CKPT" --compare-model'
-```
-
-Missing keys, unexpected keys and shape mismatches must all be zero. If loading fails on
-trusted Lightning metadata and you trust the file, the script accepts `--unsafe-trusted-file`.
-
-### 5.5 Run inference
-
-```bash
-docker compose run --rm mtr bash /opt/mtr-scripts/run_inference.sh
-```
-
-Predictions land in `<HOST_SCENARIONET_DIR>/output_MTR/*.pt`. `run_inference.sh` caps the run at
-`debug_max_nb_scenarios=2`; extra arguments go to Hydra, for example
-`bash /opt/mtr-scripts/run_inference.sh debug_max_nb_scenarios=100`.
-
-Without any nuPlan data, `bash /opt/mtr-scripts/toy_nuscenes.sh` runs the same path on the
-nuScenes samples bundled with Valeo4Cast and writes `outputs/toy_io_report.txt` (every model
-input and output field with its shape) plus `outputs/toy_forecast.png`.
-
-To open a shell in the container:
-
-```bash
-docker compose run --rm mtr bash
-# inside: nvidia-smi ; python3 /opt/mtr-scripts/gpu_smoke.py
-```
-
-### 5.6 nuPlan: convert one log and predict on it
+### nuPlan: convert one log and predict on it
 
 nuPlan logs are `.db` SQLite files, one per drive, plus one GeoPackage map per city.
-`scripts/fetch_nuplan_toy.py` reads single members out of the official archives with HTTP range
-requests:
 
 ```bash
-python3 scripts/fetch_nuplan_toy.py --dest nuplan_data --list      # all 64 mini logs by size
-python3 scripts/fetch_nuplan_toy.py --dest nuplan_data \
-    --log 2021.08.24.13.12.55_veh-45_00386_00472 --city us-pa-pittsburgh-hazelwood
+./l-mtr fetch --dest data/nuplan --list          # all 64 mini logs by size
+./l-mtr fetch --dest data/nuplan --log 2021.08.24.13.12.55_veh-45_00386_00472 --city us-pa-pittsburgh-hazelwood
+./l-mtr convert                                  # every log of nuplan-v1.1/splits/mini -> data/scenarionet/nuplan_toy/
+./l-mtr mtr nuplan_toy                           # -> data/scenarionet/nuplan_toy/output_MTR/
+./l-mtr inspect nuplan_toy --plot /mnt/outputs/toy/nuplan_toy_forecast.png
 ```
 
-That transfers 149 MB (an 11 MB log and the 187 MB Pittsburgh map, compressed) into the layout
-nuplan-devkit expects under `nuplan_data/` and verifies the log with SQLite. The data is
-CC BY-NC-SA 4.0 plus Motional's additional terms; the LICENSE is written next to it.
+The fetch transfers 149 MB (an 11 MB log and the 187 MB Pittsburgh map, compressed) into the layout
+nuplan-devkit expects and verifies the log with SQLite. The data is CC BY-NC-SA 4.0 plus Motional's
+additional terms; the LICENSE is written next to it.
 
-Convert on the CPU, then run the pretrained model on the result:
-
-```bash
-docker compose build nuplan-convert
-docker compose run --rm nuplan-convert           # -> scenarionet_data/nuplan_toy/
-docker compose run --rm -e SCENARIONET_DIR=/mnt/scenarionet/nuplan_toy \
-    mtr bash /opt/mtr-scripts/run_inference.sh   # -> scenarionet_data/nuplan_toy/output_MTR/
-docker compose run --rm -e SCENARIONET_DIR=/mnt/scenarionet/nuplan_toy mtr bash -lc \
-    'python3 /opt/mtr-scripts/inspect_io.py --cache $SCENARIONET_DIR/cache_test_MTR \
-       --outputs $SCENARIONET_DIR/output_MTR --plot /mnt/outputs/nuplan_toy_forecast.png'
-```
-
-Every log under the converter's input split is converted together. `NUM_WORKERS`,
-`NUPLAN_RAW_DIR` and `SCENARIONET_OUT` can be passed with `-e`.
-
-What `Dockerfile.nuplan` works around (patches live in `scripts/patch_nuplan_convert.py`):
+What `docker/Dockerfile.nuplan` works around (patches live in `src/ingest/patch_convert.py`):
 
 - nuplan-devkit pins Python 3.9 and torch 1.9, so conversion cannot share the `mtr` image.
 - The devkit's map loader opens all four city maps at start-up. The patch skips cities whose
@@ -664,71 +684,51 @@ What `Dockerfile.nuplan` works around (patches live in `scripts/patch_nuplan_con
   and short mini-split logs have none, so that filter now defaults off
   (`NUPLAN_REMOVE_INVALID_GOALS=true` restores upstream behaviour).
 - The converter emits two map types that no metadrive release defines, so metadrive is installed
-  from a pinned git commit. On the reader side, `scripts/patch_valeo4cast_for_nuplan.py` maps
+  from a pinned git commit. On the reader side, `src/mtr/patch_valeo4cast.py` maps
   them for UniTraj: lanes through intersections count as lanes, sidewalk polygons are skipped.
 
-### 5.7 doPlan language re-ranking
+### doPlan language re-ranking
 
-Host-side Python, no Docker needed for the language part:
-
-```bash
-python3 -m pip install -r scripts/requirements-doplan.txt
-PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests -q        # 144 tests
-```
-
-Fetch the doPlan annotations and the six evaluation logs with their two city maps, then expose
-the six logs to the converter as their own split:
+Host-side Python, no Docker for the language part (`python3 -m pip install -r requirements.txt`,
+`./l-mtr test`). Fetch the doPlan annotations and the six evaluation logs with their two city maps,
+then expose the six logs to the converter as their own split:
 
 ```bash
-mkdir -p nuplan_data/doplan
-curl -sSL -o nuplan_data/doplan/release_annotationsV1.csv \
+mkdir -p data/nuplan/doplan
+curl -sSL -o data/nuplan/doplan/release_annotationsV1.csv \
   https://raw.githubusercontent.com/Mi3-Lab/doPlan/main/outputs/doPlan_submissions/release_annotationsV1.csv
 
-python3 scripts/fetch_nuplan_toy.py --dest nuplan_data \
-  --log 2021.10.11.02.57.41_veh-50_00352_00535 \
-  --log 2021.10.11.08.31.07_veh-50_01750_01948 \
-  --log 2021.10.11.02.57.41_veh-50_01522_02088 \
-  --log 2021.08.17.18.54.02_veh-45_00665_01065 \
-  --log 2021.08.17.17.17.01_veh-45_02314_02798 \
-  --log 2021.08.17.16.57.11_veh-08_01200_01636 \
+./l-mtr fetch --dest data/nuplan \
+  --log 2021.10.11.02.57.41_veh-50_00352_00535 --log 2021.10.11.08.31.07_veh-50_01750_01948 \
+  --log 2021.10.11.02.57.41_veh-50_01522_02088 --log 2021.08.17.18.54.02_veh-45_00665_01065 \
+  --log 2021.08.17.17.17.01_veh-45_02314_02798 --log 2021.08.17.16.57.11_veh-08_01200_01636 \
   --city sg-one-north --city us-pa-pittsburgh-hazelwood
 
-mkdir -p nuplan_data/nuplan-v1.1/splits/doplan
+mkdir -p data/nuplan/nuplan-v1.1/splits/doplan
 for l in 2021.10.11.02.57.41_veh-50_00352_00535 2021.10.11.08.31.07_veh-50_01750_01948 \
          2021.10.11.02.57.41_veh-50_01522_02088 2021.08.17.18.54.02_veh-45_00665_01065 \
          2021.08.17.17.17.01_veh-45_02314_02798 2021.08.17.16.57.11_veh-08_01200_01636; do
-  ln -f nuplan_data/nuplan-v1.1/splits/mini/$l.db nuplan_data/nuplan-v1.1/splits/doplan/$l.db
+  ln -f data/nuplan/nuplan-v1.1/splits/mini/$l.db data/nuplan/nuplan-v1.1/splits/doplan/$l.db
 done
 ```
 
-Convert and predict with the Docker services, then run the language chain:
+Convert and predict in the containers, then run the language chain, the simulator and the
+embedding-space probe on the host:
 
 ```bash
-docker compose run --rm -e NUPLAN_RAW_DIR=/mnt/nuplan/nuplan-v1.1/splits/doplan \
-    -e SCENARIONET_OUT=/mnt/scenarionet/nuplan_doplan -e NUM_WORKERS=4 nuplan-convert
-docker compose run --rm -e SCENARIONET_DIR=/mnt/scenarionet/nuplan_doplan \
-    mtr bash /opt/mtr-scripts/run_inference.sh debug_max_nb_scenarios=100000
+./l-mtr convert NUPLAN_RAW_DIR=/mnt/nuplan/nuplan-v1.1/splits/doplan SCENARIONET_OUT=/mnt/scenarionet/nuplan_doplan NUM_WORKERS=4
+./l-mtr mtr nuplan_doplan debug_max_nb_scenarios=100000
 
-PYTHONPATH=scripts python3 -m doplan_lang.run_all --scenarionet scenarionet_data/nuplan_doplan \
-  --nuplan nuplan_data --csv nuplan_data/doplan/release_annotationsV1.csv --out outputs/doplan_lang
-```
-
-`run_all.py` accepts `--lam` for the sweep, `--no-pt` to skip writing the 910 MB of re-scored
-prediction files, and `--compat geometry` to use the v1 ego-frame compatibility table for every
-variant (the default is the lane-grounded table, with `classifier_geometry` written as an
-ablation). The toy simulator and the embedding-space probe are separate commands:
-
-```bash
-PYTHONPATH=scripts python3 -m doplan_lang.toysim --scenarionet scenarionet_data/nuplan_doplan \
-  --reranked outputs/doplan_lang/reranked.csv --out outputs/doplan_lang/toysim     # [--max-pairs N]
-```
-
-```bash
-PYTHONPATH=scripts python3 -m doplan_lang.embedding_space \
-  --csv nuplan_data/doplan/release_annotationsV1.csv \
-  --kv outputs/doplan_lang/word2vec.kv --clf outputs/doplan_lang/intent_clf.joblib \
+./l-mtr rerank --scenarionet data/scenarionet/nuplan_doplan --out outputs/doplan_lang          # [--lam 2] [--no-pt] [--compat geometry]
+./l-mtr toysim --scenarionet data/scenarionet/nuplan_doplan \
+  --reranked outputs/doplan_lang/reranked.csv --out outputs/doplan_lang/toysim                  # [--max-pairs N]
+./l-mtr embedding --kv outputs/doplan_lang/word2vec.kv --clf outputs/doplan_lang/intent_clf.joblib \
   --out-dir outputs/doplan_lang/embedding_space
 ```
+
+`l-mtr rerank` accepts `--lam` for the sweep, `--no-pt` to skip writing the 910 MB of re-scored
+prediction files, and `--compat geometry` to use the v1 ego-frame compatibility table for every
+variant (the default is the lane-grounded table, with `classifier_geometry` written as an ablation).
 
 Outputs in `outputs/doplan_lang/`: `word2vec.kv` and `word2vec_report.md` (616 words),
 `intent_clf.joblib` and `intent_report.md` (0.957 cross-validated agreement with the keyword
@@ -738,43 +738,34 @@ per-mode features, MTR and fused scores, errors), `reranked_rules.csv` (rules-on
 `metrics.json`, `metrics.md` (ADE/FDE, directional and lane compliance), `plots/`, and from the
 simulator `toysim/toysim.csv|json|md` and `toysim/plots/`.
 
-### 5.8 Running on specific scenes (log name + start timestamp)
+### Running on specific scenes (log name + start timestamp)
 
 A scene is a nuPlan log plus a lidar timestamp in microseconds, the way a teammate or an
-evaluation sheet would name it. The chain below fetches the log from the public train archives,
-converts exactly one 20 s scenario per scene, runs MTR on it and reports the modes at the scene
-start and every 0.5 s after it, with the doPlan instructions whose windows cover each moment.
-Verified on two Las Vegas scenes on 2026-10-26; that run is documented in section 4.3 and its
-outputs are in `outputs/doplan_scenes/`.
+evaluation sheet would name it (`experiments/scenes/scenes.csv`). The chain below fetches the log
+from the public train archives, converts exactly one 20 s scenario per scene, runs MTR on it and
+reports the modes at the scene start and every 0.5 s after it, with the doPlan instructions whose
+windows cover each moment. Verified on two Las Vegas scenes on 2026-10-26 (Results).
 
 ```bash
 # 1. logs from the train archives (--archive picks nuplan-v1.1_<archive>.zip; only the members
 #    asked for are transferred) and the city map; logs land in nuplan-v1.1/splits/<archive>/
-python3 scripts/fetch_nuplan_toy.py --dest nuplan_data --archive train_vegas_2 \
-    --log 2021.06.09.12.39.51_veh-26_05332_05540 --city us-nv-las-vegas-strip
-python3 scripts/fetch_nuplan_toy.py --dest nuplan_data --archive train_vegas_6 \
-    --log 2021.07.16.21.17.55_veh-26_03772_03842 --city us-nv-las-vegas-strip
-mkdir -p nuplan_data/nuplan-v1.1/splits/scenes
-ln -f nuplan_data/nuplan-v1.1/splits/train_vegas_*/2021.0*.db nuplan_data/nuplan-v1.1/splits/scenes/
+./l-mtr fetch --dest data/nuplan --archive train_vegas_2 --log 2021.06.09.12.39.51_veh-26_05332_05540 --city us-nv-las-vegas-strip
+./l-mtr fetch --dest data/nuplan --archive train_vegas_6 --log 2021.07.16.21.17.55_veh-26_03772_03842 --city us-nv-las-vegas-strip
+mkdir -p data/nuplan/nuplan-v1.1/splits/scenes
+ln -f data/nuplan/nuplan-v1.1/splits/train_vegas_*/2021.0*.db data/nuplan/nuplan-v1.1/splits/scenes/
 
 # 2. one scenario per scene, anchored 2 s BEFORE the start timestamp so that MTR's first
 #    prediction (it needs 2 s of history) falls on the start. The anchor is the lidar_pc token
 #    of that frame: SELECT hex(token) FROM lidar_pc WHERE timestamp = <start_us - 2000000>.
-docker compose run --rm -e NUPLAN_RAW_DIR=/mnt/nuplan/nuplan-v1.1/splits/scenes \
-    -e SCENARIONET_OUT=/mnt/scenarionet/nuplan_scenes -e NUM_WORKERS=2 \
-    -e NUPLAN_SCENARIO_TOKENS=7331a1b10a775a4b,3e1942159626505c \
-    -e NUPLAN_INCLUDE_EDGE_SCENES=true -e NUPLAN_DEFAULT_WINDOW=true nuplan-convert
+./l-mtr convert NUPLAN_RAW_DIR=/mnt/nuplan/nuplan-v1.1/splits/scenes SCENARIONET_OUT=/mnt/scenarionet/nuplan_scenes \
+    NUM_WORKERS=2 NUPLAN_SCENARIO_TOKENS=7331a1b10a775a4b,3e1942159626505c \
+    NUPLAN_INCLUDE_EDGE_SCENES=true NUPLAN_DEFAULT_WINDOW=true
 
 # 3. MTR, then the language chain with the scene logs held out of training, then the report
-docker compose run --rm -e SCENARIONET_DIR=/mnt/scenarionet/nuplan_scenes \
-    mtr bash /opt/mtr-scripts/run_inference.sh debug_max_nb_scenarios=100000
-PYTHONPATH=scripts python3 -m doplan_lang.run_all --scenarionet scenarionet_data/nuplan_scenes \
-    --nuplan nuplan_data --csv nuplan_data/doplan/release_annotationsV1.csv \
-    --out outputs/doplan_scenes --no-pt \
+./l-mtr mtr nuplan_scenes debug_max_nb_scenarios=100000
+./l-mtr rerank --scenarionet data/scenarionet/nuplan_scenes --out outputs/doplan_scenes --no-pt \
     --exclude-log 2021.06.09.12.39.51_veh-26_05332_05540 --exclude-log 2021.07.16.21.17.55_veh-26_03772_03842
-PYTHONPATH=scripts python3 -m doplan_lang.scene_report --scenarionet scenarionet_data/nuplan_scenes \
-    --nuplan nuplan_data --csv nuplan_data/doplan/release_annotationsV1.csv \
-    --run outputs/doplan_scenes --scenes outputs/doplan_scenes/scenes.csv
+./l-mtr scene-report --scenarionet data/scenarionet/nuplan_scenes --run outputs/doplan_scenes
 ```
 
 `scenes.csv` has the columns `scene, clip_id, start_us`. Per scene, the report writes under
@@ -791,51 +782,34 @@ PYTHONPATH=scripts python3 -m doplan_lang.scene_report --scenarionet scenarionet
   in the `.md`.
 
 All predictions of a scene are placed in one frame (nuPlan metres, origin at the ego at the scene
-start); `scene_paths.py` checks that frame against the `ego_pose` table to under 1 mm.
-
-Converter knobs added for this (all in `scripts/patch_nuplan_convert.py`, read from the
-environment of the `nuplan-convert` container):
-
-- `NUPLAN_SCENARIO_TOKENS=<tok>,<tok>`: convert one scenario per lidar_pc token instead of every
-  tagged frame of the logs.
-- `NUPLAN_DEFAULT_WINDOW=true`: every scenario gets the devkit default window (20 s from the anchor
-  frame, no offset) instead of the per-type (duration, offset) table, so the scenario starts
-  exactly at the token's frame.
-- `NUPLAN_INCLUDE_EDGE_SCENES=true`: the devkit's scenario query silently drops lidar frames of the
-  first two and the last two scenes of every log (about 15 s each). Both scenes above start inside
-  that zone (25 s and 3.6 s into their logs), so without this flag they cannot be extracted.
-- `NUPLAN_TIMESTAMP_THRESHOLD_S`: minimum spacing between scenarios of one type (upstream 20).
+start); `scenes/changed.py` checks that frame against the `ego_pose` table to under 1 mm.
 
 Two things to know about train-split logs: their `log.location` column says `las_vegas` (the
 mini logs carry the map name there), and the fetch script therefore checks `log.map_version`,
 which is what the devkit uses to open the map. The Las Vegas map is 524 MB (319 MB compressed);
 `Intensity.npy.npz` is not needed for conversion.
 
-### 5.9 Time-stepped guide for a scene
+### Time-stepped guide for a scene
 
-After the scene run of section 5.8 (converted scenario, MTR predictions, `run_all` baseline):
+After the scene run above (converted scenario, MTR predictions, `l-mtr rerank` baseline):
 
 ```bash
 # 1. timeline, stages, guide rows and the release CSV with the clip's rows replaced
-PYTHONPATH=scripts python3 -m doplan_lang.scene_guide build --scenarionet scenarionet_data/nuplan_scenes \
-    --nuplan nuplan_data --csv nuplan_data/doplan/release_annotationsV1.csv \
-    --scenes outputs/doplan_scenes/scenes.csv --scene scene7 \
-    --texts outputs/doplan_scenes/scenes/scene7/scene7_texts.csv \
+./l-mtr scene-guide build --scenarionet data/scenarionet/nuplan_scenes --scene scene7 \
+    --texts experiments/scenes/scene7/texts.csv \
     --out outputs/doplan_scenes/scenes/scene7 --merged-csv outputs/doplan_scenes_guided/guide_scene7.csv
 # 2. the same models as the baseline run, then re-rank with the guide (no --exclude-log, so nothing retrains)
 cp outputs/doplan_scenes/word2vec.kv outputs/doplan_scenes/intent_clf.joblib outputs/doplan_scenes_guided/
-PYTHONPATH=scripts python3 -m doplan_lang.run_all --scenarionet scenarionet_data/nuplan_scenes --nuplan nuplan_data \
-    --csv outputs/doplan_scenes_guided/guide_scene7.csv --out outputs/doplan_scenes_guided --no-pt
+./l-mtr rerank --scenarionet data/scenarionet/nuplan_scenes --csv outputs/doplan_scenes_guided/guide_scene7.csv \
+    --out outputs/doplan_scenes_guided --no-pt
 # 3. per-scene reports at the same horizon for both arms, the simulator, and the comparison
-PYTHONPATH=scripts python3 -m doplan_lang.scene_report --scenarionet scenarionet_data/nuplan_scenes --nuplan nuplan_data \
-    --csv outputs/doplan_scenes_guided/guide_scene7.csv --run outputs/doplan_scenes_guided \
-    --scenes outputs/doplan_scenes/scenes.csv --out outputs/doplan_scenes_guided/scenes --horizon-s 12
-PYTHONPATH=scripts python3 -m doplan_lang.scene_report --scenarionet scenarionet_data/nuplan_scenes --nuplan nuplan_data \
-    --csv nuplan_data/doplan/release_annotationsV1.csv --run outputs/doplan_scenes \
-    --scenes outputs/doplan_scenes/scenes.csv --out outputs/doplan_scenes_guided/baseline_h12 --horizon-s 12 --plot-every-s 100
-PYTHONPATH=scripts python3 -m doplan_lang.toysim --scenarionet scenarionet_data/nuplan_scenes \
+./l-mtr scene-report --scenarionet data/scenarionet/nuplan_scenes --csv outputs/doplan_scenes_guided/guide_scene7.csv \
+    --run outputs/doplan_scenes_guided --out outputs/doplan_scenes_guided/scenes --horizon-s 12
+./l-mtr scene-report --scenarionet data/scenarionet/nuplan_scenes --run outputs/doplan_scenes \
+    --out outputs/doplan_scenes_guided/baseline_h12 --horizon-s 12 --plot-every-s 100
+./l-mtr toysim --scenarionet data/scenarionet/nuplan_scenes \
     --reranked outputs/doplan_scenes_guided/reranked.csv --out outputs/doplan_scenes_guided/toysim
-PYTHONPATH=scripts python3 -m doplan_lang.scene_guide compare \
+./l-mtr scene-guide compare \
     --run "doPlan windows=outputs/doplan_scenes_guided/baseline_h12/scene7/scene7.csv" \
     --run "time-stepped guide=outputs/doplan_scenes_guided/scenes/scene7/scene7.csv" \
     --guide outputs/doplan_scenes/scenes/scene7/scene7_guide.json --out outputs/doplan_scenes_guided
@@ -848,47 +822,75 @@ the guide per 0.5 s, and writes `<scene>_timeline.csv` (what the ego sees at eve
 `<scene>_guide.csv` (the doPlan-schema rows), `<scene>_guide.json` (stages, rows, settings) and
 `<scene>_guide.png`.
 
-### 5.10 Adding obstacles to a scene and re-running MTR on it
+### Adding obstacles to a scene and re-running MTR on it
 
 ```bash
-# 1. the edited database (obstacles in video time and ego-relative space; see scene7_obstacles.json)
-PYTHONPATH=scripts python3 -m doplan_lang.scene_edit build --scenarionet scenarionet_data/nuplan_scenes \
-    --nuplan nuplan_data --scenes outputs/doplan_scenes/scenes.csv --scene scene7 \
-    --obstacles outputs/doplan_scenes/scenes/scene7/scene7_obstacles.json --out scenarionet_data/nuplan_scenes_edit
+# 1. the edited database (obstacles in video time and ego-relative space: experiments/scenes/scene7/obstacles.json)
+./l-mtr scene-edit build --scenarionet data/scenarionet/nuplan_scenes --scene scene7 \
+    --obstacles experiments/scenes/scene7/obstacles.json --out data/scenarionet/nuplan_scenes_edit
 # 2. MTR on the edited database (new cache; about a minute for one scenario)
-docker compose run --rm -e SCENARIONET_DIR=/mnt/scenarionet/nuplan_scenes_edit mtr \
-    bash /opt/mtr-scripts/run_inference.sh debug_max_nb_scenarios=100000
-# 3. the guide from the edited timeline (the obstacle opens a stop_obstacle stage), then the chain
-PYTHONPATH=scripts python3 -m doplan_lang.scene_guide build --scenarionet scenarionet_data/nuplan_scenes_edit \
-    --nuplan nuplan_data --csv nuplan_data/doplan/release_annotationsV1.csv \
-    --scenes outputs/doplan_scenes/scenes.csv --scene scene7 --texts outputs/doplan_scenes/scenes/scene7/scene7_texts.csv \
-    --out outputs/doplan_scenes_edit --merged-csv outputs/doplan_scenes_edit/guide_scene7.csv
+./l-mtr mtr nuplan_scenes_edit debug_max_nb_scenarios=100000
+# 3. the guide from the edited timeline (the obstacle opens a stop_obstacle stage), then the chain;
+#    scene7_only.csv lists only the scene that is in the edited database
+./l-mtr scene-guide build --scenarionet data/scenarionet/nuplan_scenes_edit --scene scene7 \
+    --texts experiments/scenes/scene7/texts.csv --out outputs/doplan_scenes_edit --merged-csv outputs/doplan_scenes_edit/guide_scene7.csv
 cp outputs/doplan_scenes/word2vec.kv outputs/doplan_scenes/intent_clf.joblib outputs/doplan_scenes_edit/
-PYTHONPATH=scripts python3 -m doplan_lang.run_all --scenarionet scenarionet_data/nuplan_scenes_edit --nuplan nuplan_data \
-    --csv outputs/doplan_scenes_edit/guide_scene7.csv --out outputs/doplan_scenes_edit --no-pt
-head -1 outputs/doplan_scenes/scenes.csv > outputs/doplan_scenes_edit/scenes.csv   # only scenes that are in the database
-grep '^scene7,' outputs/doplan_scenes/scenes.csv >> outputs/doplan_scenes_edit/scenes.csv
-PYTHONPATH=scripts python3 -m doplan_lang.scene_report --scenarionet scenarionet_data/nuplan_scenes_edit --nuplan nuplan_data \
-    --csv outputs/doplan_scenes_edit/guide_scene7.csv --run outputs/doplan_scenes_edit \
-    --scenes outputs/doplan_scenes_edit/scenes.csv --out outputs/doplan_scenes_edit/scenes --horizon-s 12
-PYTHONPATH=scripts python3 -m doplan_lang.toysim --scenarionet scenarionet_data/nuplan_scenes_edit \
+./l-mtr rerank --scenarionet data/scenarionet/nuplan_scenes_edit --csv outputs/doplan_scenes_edit/guide_scene7.csv \
+    --out outputs/doplan_scenes_edit --no-pt
+./l-mtr scene-report --scenarionet data/scenarionet/nuplan_scenes_edit --csv outputs/doplan_scenes_edit/guide_scene7.csv \
+    --run outputs/doplan_scenes_edit --scenes experiments/scenes/scene7_only.csv --out outputs/doplan_scenes_edit/scenes --horizon-s 12
+./l-mtr toysim --scenarionet data/scenarionet/nuplan_scenes_edit \
     --reranked outputs/doplan_scenes_edit/reranked.csv --out outputs/doplan_scenes_edit/toysim
 # 4. before/after: MTR modes, clearance to the obstacle, stop mass, figure at chosen moments
-PYTHONPATH=scripts python3 -m doplan_lang.scene_edit compare \
-    --original-scenarionet scenarionet_data/nuplan_scenes --edited-scenarionet scenarionet_data/nuplan_scenes_edit \
+./l-mtr scene-edit compare \
+    --original-scenarionet data/scenarionet/nuplan_scenes --edited-scenarionet data/scenarionet/nuplan_scenes_edit \
     --original outputs/doplan_scenes_guided/scenes/scene7/scene7.csv --edited outputs/doplan_scenes_edit/scenes/scene7/scene7.csv \
     --guide outputs/doplan_scenes_edit/scene7_guide.json --obstacle obs_car --moments 3.5,5.0,6.5,8.0 --out outputs/doplan_scenes_edit
 ```
 
-Obstacle fields: `id`, `kind` (`VEHICLE`, `PEDESTRIAN`; `TRAFFIC_CONE` is replayed by the simulator
-but UniTraj maps it to an unset type and drops it from the encoder input), `t_on` / `t_off` (scene
-seconds), `anchor_t` (when the placement is measured, default `t_on`), `ahead_m` along the ego's
-recorded path, `lateral_m` (+ left), `speed_mps` (0 parked, else it moves forward along the path),
-optional `length_m` / `width_m` / `height_m`. The ego's recorded track and the map are not changed,
-so ADE against the recorded future is not meaningful for an edited scene; use the clearance and
-collision columns of `obstacle_compare.md` and `toysim.md`.
+The ego's recorded track and the map are not changed, so ADE against the recorded future is not
+meaningful for an edited scene; use the clearance and collision columns of `obstacle_compare.md`
+and `toysim.md`.
 
-## 6. Documentation, and what is not in the repository
+## Tests
+
+```bash
+./l-mtr test                        # every area (144 tests, about 20 s)
+./l-mtr test scenes rerank          # areas: a directory's name under tests/
+./l-mtr test tests/scenario/test_align.py -k window
+python3 -m pytest -q                # the same without the dispatcher (pyproject.toml puts src/ on the path)
+```
+
+`tests/` mirrors `src/`. Every test checks against a constructed answer: a synthetic lane map and
+scenario (`tests/_fixtures.py`), fake prediction files with known modes, hand-built drives for the
+stage rules, analytic box overlaps. Two tests use real data when it is present and are skipped
+otherwise: the whole chain on the toy log (`tests/rerank/test_pipeline.py`) and the recorded future
+of Scene 7 in the simulator. What each area checks is in [tests/README.md](tests/README.md).
+
+## Code map
+
+```
+ece191-language-guided-planning/
+├── l-mtr                        command dispatcher (host and containers)
+├── docker/                      Dockerfile (gpu, mtr), Dockerfile.nuplan, compose.yaml, .env.example, run-docker.sh
+├── src/                         packages, in pipeline order
+│   ├── core/                    paths.py: data and output roots; config.py: every tunable number
+│   ├── ingest/                  fetch.py, subset.py (host); convert.sh, patch_convert.py, requirements.txt (converter image)
+│   ├── mtr/                     what the mtr image runs: inference, inspection, checks, source patches, version pins
+│   ├── language/                text, word2vec, intent classifier, embedding probe
+│   ├── scenario/                lanes.py: lane graph and map drawing; align.py: the common clock
+│   ├── rerank/                  geometry, fusion (gate + log-linear), evaluate, pipeline (the chain)
+│   ├── scenes/                  report, changed (path figures), guide (time-stepped), edit (obstacles)
+│   ├── sim/                     toysim.py
+│   └── commands/                the l-mtr commands and their shared options
+├── tests/                       pytest, one folder per package; README.md: what is checked
+├── experiments/scenes/          scenes.csv; <scene>/texts.csv, <scene>/obstacles.json
+├── assets/media/                figures
+├── docs/superpowers/            design notes (specs/) and implementation plans (plans/), dated
+├── requirements.txt, pyproject.toml   host packages; pytest paths
+├── data/                        not version-controlled: weights/, nuplan/, scenarionet/<database>/
+└── outputs/                     runs: <run>/ (models, pairs, reranked tables, metrics, plots, scenes/, toysim/); logs/; toy/
+```
 
 Documents in this repository:
 
@@ -896,7 +898,7 @@ Documents in this repository:
   re-ranking (data, alignment rule, intent model, compatibility, gate, metrics, open questions).
 - `docs/superpowers/plans/2026-10-23-doplan-word2vec-mtr-rerank.md`: the implementation plan,
   task by task, with notes on what was learned while executing each task.
-- `docs/figures/system_overview.png`: the system diagram of section 1.
+- `assets/media/system_overview.png`: the system diagram of the top of this README.
 - `outputs/doplan_lang/metrics.md`: the full results tables for the main run, with the
   rules-only ablation and the "classifier disagrees with the rules" subset.
 - `outputs/doplan_lang_lam*/metrics.md`: the same tables for lambda 0.5, 2 and 4.
@@ -904,24 +906,58 @@ Documents in this repository:
 - `outputs/doplan_lang/intent_report.md`, `outputs/doplan_lang/word2vec_report.md`: classifier
   confusion matrix and nearest neighbours of key words.
 - `outputs/doplan_scenes/metrics.md` and `outputs/doplan_scenes/scenes/<scene>/<scene>.md`: the
-  scene run of 2026-10-26 (section 4.3), with the original-vs-changed path figures and tables.
+  scene run of 2026-10-26 (the Las Vegas scenes run), with the original-vs-changed path figures and tables.
 - `outputs/*/toysim/toysim.md`: the toy simulator's outcome tables for each run.
 - `docs/superpowers/specs/2026-10-26-lane-grounded-metric-and-toysim-design.md` and the plan next
   to it: the lane-grounded compatibility, lane compliance and the toy simulator (v2).
-- `outputs/*_io_report.txt`: every tensor MTR reads and writes, with shapes, on the toy logs.
+- `docs/superpowers/specs/2026-11-07-time-stepped-guide-design.md` and
+  `2026-11-07-scene-edit-obstacles-design.md`: the time-stepped guide and the obstacle editing, each
+  with its outcome; `2026-11-07-repository-layout-design.md`: this layout and the mapping from the old one.
+- `outputs/toy/*_io_report.txt`: every tensor MTR reads and writes, with shapes, on the toy logs.
 
-Large files that are ignored by git, with their size on the development machine and how to get
-them back:
+## Known issues
 
-| Path | Size | How to regenerate |
-|---|---|---|
-| `weights/` | 2.8 GB | Download from the Google Drive link in 5.3. |
-| `nuplan_data/` | 1.5 GB | `scripts/fetch_nuplan_toy.py` (5.6, 5.7, 5.8; the Las Vegas map is 0.5 GB of it) and the doPlan CSV download (5.7). |
-| `scenarionet_data/` | 7.3 GB | `nuplan-convert` then `mtr` inference (5.6, 5.7, 5.8); `nuplan_scenes/` is 3.1 GB of it. |
-| `outputs/**/reranked_pt/`, `pairs.csv`, `reranked*.csv`, `word2vec.kv`, `intent_clf.joblib` | 1.8 GB | `doplan_lang.run_all` (5.7, 5.8). |
-| `logs/` | 6 MB | Build and run logs; recreated by running the steps. |
+- **MTR does not brake for a parked car in its lane.** The obstacle reaches the encoder and changes
+  the output, but no mode stops behind it (stop mass 0.00 from 3.5 to 9.0 s on Scene 7). Re-ranking
+  can only re-order the five modes; see Next steps.
+- **The guide's stage boundaries come from the recorded drive** (oracle timing), except the
+  stopped-lead-vehicle trigger, which comes from the scene itself. The simulator's agents do not
+  react, so a collision after the ego leaves the recorded path is pessimistic.
+- **doPlan windows are long** (median 24.6 s from the instruction to the manoeuvre), so applying an
+  instruction to every prediction inside its window costs ADE while raising compliance; the
+  time-stepped guide removes that on the one scene it was built for.
+- **Pickles across numpy versions.** The host's numpy 2 writes `numpy._core` module paths that the
+  mtr container's numpy 1 cannot import; `scenes/edit.py` writes numpy 1 paths and the converter's
+  nested layout (`<db>/<db>_0/`), which the loaders expect.
+- **`l-mtr scene-report` stops at the first scene whose log is not in the database**; give it a
+  scenes table with only the scenes that are (`experiments/scenes/scene7_only.csv`).
+- **`run_inference.sh` refuses to start while `output_MTR/` is non-empty**, and first builds the
+  UniTraj cache (`cache_test_MTR`, about 0.8 MB per prediction: 3.1 GB for the two-scene run, 184 GB
+  and 15 min for the six logs). The cache is derived data and can be deleted after inference.
+- **Train-split logs say `las_vegas` in `log.location`** (mini logs carry the map name there), so
+  the fetch script checks `log.map_version`, which is what the devkit uses to open the map.
+- **The devkit's scenario query drops the first two and last two scenes of every log**; scenes that
+  start there need `NUPLAN_INCLUDE_EDGE_SCENES=true`.
+- **`TRAFFIC_CONE` obstacles** are replayed by the simulator but UniTraj maps the type to unset and
+  drops them from the encoder input.
+- **The images still hold the scripts at `/opt/mtr-scripts/` under their old names**
+  (`convert_nuplan.sh`, `patch_nuplan_convert.py`); the Dockerfiles copy them there from `src/`, so
+  a rebuild is not needed after a checkout of this layout.
 
-## 7. Notes and references
+## Next steps
+
+- A **stop-short candidate**: the top-1 path re-timed with a constant deceleration to stop 2 to 3 m
+  before an obstacle, so that the guide's correctly timed stop instruction has a safe mode to pick;
+  or a **clearance term** in the compatibility table, so a safe mode wins whenever MTR offers one.
+- **Automatic triggers** for the guide beyond the stopped lead vehicle: traffic-light state where the
+  log has it, the stop line without the recorded standstill.
+- **A collision check on the candidate modes** before fusion (the sharper right turn through the
+  corner pedestrian on Scene 7 survives every re-ranking).
+- **More scenes** from the teammate's list (`l-mtr scene-guide build --scene <name>` works for any
+  row of `scenes.csv`, with a `texts.csv` per scene), including scenes where doPlan has no text at
+  the start.
+
+## References
 
 - The model is Valeo4Cast's **UniTraj MTR**, not the original `sshaoshuai/MTR`. The pinned
   config uses 21 past states, 60 future states at 10 Hz and 5 predicted modes.
@@ -937,9 +973,9 @@ them back:
   3.1 GB for the two-scene run, about 184 GB and 15 min for the six logs). The cache is derived
   data and can be deleted after inference; a rerun rebuilds it, and refuses to start while
   `output_MTR` is non-empty.
-- Helper scripts not mentioned above: `subset_scenarionet.py` (cut a small ScenarioNet
-  database), `plot_prob_modes.py`, `modernize_cuda_cpp.py` (minimal pointer-API update for the
-  CUDA extensions), `diag_unitraj.sh`.
+- Helper scripts not mentioned above: `src/ingest/subset.py` (cut a small ScenarioNet
+  database), `src/mtr/plot_prob_modes.py`, `src/mtr/modernize_cuda_cpp.py` (minimal pointer-API update for the
+  CUDA extensions), `src/mtr/diag_unitraj.sh`.
 
 References:
 

@@ -17,7 +17,7 @@ size and validity per 0.1 s step), `map_features` (lanes, connectors, crosswalks
 so a copy edited on the host loads in the MTR container unchanged. UniTraj feeds every track of
 type VEHICLE, PEDESTRIAN, CYCLIST or OTHER within the agent cap to the encoder, nearest first.
 
-## 3. Components (`scripts/doplan_lang/scene_edit.py`)
+## 3. Components (`src/scenes/edit.py`)
 
 ### 3.1 Obstacle specification (JSON list)
 
@@ -43,7 +43,7 @@ last heading extrapolates.
   (existing `track_index` values in `tracks_to_predict` stay valid) and `object_summary` /
   `number_summary` updated.
 - `write_database(scenario, dst_dir, filename)`: a flat ScenarioNet database (`dataset_summary.pkl`,
-  `dataset_mapping.pkl`, the pickle), the layout `scripts/subset_scenarionet.py` already writes.
+  `dataset_mapping.pkl`, the pickle), the layout `src/ingest/subset.py` already writes.
 - `obstacle_clearance(traj_xy, obstacle_track, step0)`: smallest distance between a predicted
   trajectory and the obstacle's box over the horizon (centre distance minus half the obstacle's
   length), used to say whether a mode runs into it.
@@ -52,7 +52,7 @@ last heading extrapolates.
   it, and the re-ranked top-1's clearance; plus a figure of the five modes before and after the
   edit at chosen moments with the obstacle drawn.
 
-### 3.3 Guide integration (`scene_guide.py`)
+### 3.3 Guide integration (`scenes/guide.py`)
 
 `segment_motion` takes an optional `blocked_m` array: the gap to a lead object whose speed is
 below the standstill threshold. Steps where `blocked_m <= stop_trigger_m` are labelled
@@ -68,7 +68,7 @@ in the ego's lane, present from 3.0 s to the end of the scenario. The recorded d
 point at about 9.3 s, so from 4 s on MTR's encoder sees a stopped car 30 m ahead closing at the
 ego's speed.
 
-Steps: `scene_edit` writes `scenarionet_data/nuplan_scenes_edit/`; `mtr` runs on it (new cache,
+Steps: `scene_edit` writes `data/scenarionet/nuplan_scenes_edit/`; `mtr` runs on it (new cache,
 one scenario); `scene_guide build` on the edited database (the obstacle enters the timeline as a
 stopped lead vehicle and opens a `stop_obstacle` stage); `run_all` with the merged guide CSV and the
 copied models; `scene_report` at 12 s; `toysim` (the obstacle is replayed as a static box, so the
@@ -89,10 +89,10 @@ a path of its own (not in this version).
 
 ## 6. Files
 
-- `scripts/doplan_lang/scene_edit.py`, tests in `scripts/doplan_lang/tests/test_scene_edit.py`,
-  additions to `scene_guide.py` and its tests
-- `outputs/doplan_scenes/scenes/scene7/scene7_obstacles.json` (the specification)
-- `scenarionet_data/nuplan_scenes_edit/` (edited database, MTR cache and predictions; not in git)
+- `src/scenes/edit.py`, tests in `tests/scenes/test_edit.py`,
+  additions to `scenes/guide.py` and its tests
+- `experiments/scenes/scene7/obstacles.json` (the specification)
+- `data/scenarionet/nuplan_scenes_edit/` (edited database, MTR cache and predictions; not in git)
 - `outputs/doplan_scenes_edit/` (guide, run_all, scene report, toysim, `compare.md`, figures)
 - README sections 4.5 and 5.10
 

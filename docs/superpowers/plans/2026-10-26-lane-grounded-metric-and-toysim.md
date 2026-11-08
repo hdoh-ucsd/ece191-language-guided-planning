@@ -4,15 +4,15 @@
 
 **Goal:** Judge what an MTR trajectory does by the lane graph of its ScenarioNet scenario (compatibility and compliance), then execute the selected trajectory in a minimal simulator with replayed agents and score completion, off-road, collision, comfort and tracking.
 
-**Architecture:** One new module `lanes.py` owns the map (lane graph, assignment, routing, labels, stop detection). `geometry.py` turns labels into a compatibility table; `rerank.py` records labels per mode; `evaluate.py` adds lane compliance; `run_all.py` loads graphs lazily and adds the geometry ablation variant. A separate `toysim.py` executes trajectories with a pure-pursuit tracker on a kinematic bicycle among log-replayed agents and reports outcome metrics. Nothing in the Docker images changes.
+**Architecture:** One new module `scenario/lanes.py` owns the map (lane graph, assignment, routing, labels, stop detection). `rerank/geometry.py` turns labels into a compatibility table; `rerank/fusion.py` records labels per mode; `rerank/evaluate.py` adds lane compliance; `rerank/pipeline.py` loads graphs lazily and adds the geometry ablation variant. A separate `sim/toysim.py` executes trajectories with a pure-pursuit tracker on a kinematic bicycle among log-replayed agents and reports outcome metrics. Nothing in the Docker images changes.
 
-**Tech Stack:** Python 3.12, numpy, scipy (`cKDTree`), matplotlib (`path.Path`), pandas, torch (CPU, to read `.pt`), pytest. Existing package `scripts/doplan_lang/` (import as `doplan_lang`, `PYTHONPATH=scripts`).
+**Tech Stack:** Python 3.12, numpy, scipy (`cKDTree`), matplotlib (`path.Path`), pandas, torch (CPU, to read `.pt`), pytest. Existing packages under `src/` (`PYTHONPATH=src`).
 
 **Spec:** `docs/superpowers/specs/2026-10-26-lane-grounded-metric-and-toysim-design.md` (sections cited as "spec 4.1").
 
 **Version control:** the user has not asked for commits; the commit steps below are listed for a worker who is told to commit. Otherwise leave the tree uncommitted.
 
-**Conventions:** run from `/root/valeo_mtr_docker`; test command `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests -q`; data-gated tests skip when `scenarionet_data/` is absent.
+**Conventions:** run from `/root/valeo_mtr_docker`; test command `./l-mtr test`; data-gated tests skip when `data/scenarionet/` is absent.
 
 ---
 
@@ -20,39 +20,39 @@
 
 | Path | Responsibility |
 |---|---|
-| `scripts/doplan_lang/config.py` | new lane-graph and simulator knobs; `geom_lane_heading_deg` renamed from the v1 `lane_heading_deg` |
-| `scripts/doplan_lang/lanes.py` (new) | `load_scenario`, `load_map_features`, `Lane`, `LaneGraph` (assign, route, contains), `label`, `final_speed`, `manoeuvre`, `mode_manoeuvres` |
-| `scripts/doplan_lang/geometry.py` | `compat_table_from_labels`; `compat` takes labels and stops |
-| `scripts/doplan_lang/rerank.py` | `rerank_pairs(..., graph_for=None)`: label columns, map compatibility |
-| `scripts/doplan_lang/evaluate.py` | `lane_compliance_frame`, lane compliance in `summarize` and `write_markdown` |
-| `scripts/doplan_lang/run_all.py` | `--compat`, lazy graphs, `classifier_geometry` variant |
-| `scripts/doplan_lang/scene_paths.py`, `scene_report.py` | import `load_map_features` from `lanes`; label columns in the tables |
-| `scripts/doplan_lang/toysim.py` (new) | kinematic bicycle, pure pursuit, replayed agents, SAT collision, off-road, completion, report, CLI |
-| `scripts/doplan_lang/tests/conftest.py` | `synthetic_map_features()` fixture helper |
-| `scripts/doplan_lang/tests/test_lanes.py`, `test_toysim.py` (new); `test_geometry.py`, `test_rerank.py`, `test_evaluate.py`, `test_scene_report.py`, `test_config.py` (modify) | tests |
+| `src/core/config.py` | new lane-graph and simulator knobs; `geom_lane_heading_deg` renamed from the v1 `lane_heading_deg` |
+| `src/scenario/lanes.py` (new) | `load_scenario`, `load_map_features`, `Lane`, `LaneGraph` (assign, route, contains), `label`, `final_speed`, `manoeuvre`, `mode_manoeuvres` |
+| `src/rerank/geometry.py` | `compat_table_from_labels`; `compat` takes labels and stops |
+| `src/rerank/fusion.py` | `rerank_pairs(..., graph_for=None)`: label columns, map compatibility |
+| `src/rerank/evaluate.py` | `lane_compliance_frame`, lane compliance in `summarize` and `write_markdown` |
+| `src/rerank/pipeline.py` | `--compat`, lazy graphs, `classifier_geometry` variant |
+| `src/scenes/changed.py`, `scenes/report.py` | import `load_map_features` from `lanes`; label columns in the tables |
+| `src/sim/toysim.py` (new) | kinematic bicycle, pure pursuit, replayed agents, SAT collision, off-road, completion, report, CLI |
+| `tests/_fixtures.py` | `synthetic_map_features()` fixture helper |
+| `tests/scenario/test_lanes.py`, `test_toysim.py` (new); `test_geometry.py`, `test_rerank.py`, `test_evaluate.py`, `test_scenes/report.py`, `test_config.py` (modify) | tests |
 
 ---
 
 ### Task 1: Config knobs
 
 **Files:**
-- Modify: `scripts/doplan_lang/config.py`
-- Modify: `scripts/doplan_lang/geometry.py` (one rename)
-- Test: `scripts/doplan_lang/tests/test_config.py`
+- Modify: `src/core/config.py`
+- Modify: `src/rerank/geometry.py` (one rename)
+- Test: `tests/core/test_config.py`
 
 - [ ] **Step 1: Write the failing test** (append to `test_config.py`)
 
 ```python
 def test_v2_knobs_present():
-    from doplan_lang.config import Config
+    from core.config import Config
     cfg = Config()
     assert cfg.compat_source == 'map' and cfg.geom_lane_heading_deg == 20.0 and cfg.lane_heading_deg == 90.0
     assert cfg.stop_speed_mps == 1.0 and cfg.sim_dt == 0.1 and cfg.sim_max_curvature == 0.2
 ```
 
-- [ ] **Step 2: Run it**: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_config.py -q` → FAIL (`geom_lane_heading_deg`).
+- [ ] **Step 2: Run it**: `./l-mtr test/test_config.py -q` → FAIL (`geom_lane_heading_deg`).
 
-- [ ] **Step 3: Implement.** In `config.py` replace `lane_heading_deg: float = 20.0` by `geom_lane_heading_deg: float = 20.0` and append to `Config`:
+- [ ] **Step 3: Implement.** In `core/config.py` replace `lane_heading_deg: float = 20.0` by `geom_lane_heading_deg: float = 20.0` and append to `Config`:
 
 ```python
     # lane graph (v2 spec 4.1, 5)
@@ -75,18 +75,18 @@ def test_v2_knobs_present():
     sim_ego_width: float = 2.297
 ```
 
-In `geometry.py` `compat_table`: `cfg.lane_heading_deg` → `cfg.geom_lane_heading_deg`. Grep for other uses: `grep -rn lane_heading_deg scripts/ docs/` and fix any (the v1 spec text stays).
+In `rerank/geometry.py` `compat_table`: `cfg.lane_heading_deg` → `cfg.geom_lane_heading_deg`. Grep for other uses: `grep -rn lane_heading_deg src/ docs/` and fix any (the v1 spec text stays).
 
 - [ ] **Step 4: Run the whole suite** → all pass.
 
 ---
 
-### Task 2: Lane graph (`lanes.py`)
+### Task 2: Lane graph (`scenario/lanes.py`)
 
 **Files:**
-- Create: `scripts/doplan_lang/lanes.py`
-- Modify: `scripts/doplan_lang/tests/conftest.py` (synthetic map helper)
-- Test: `scripts/doplan_lang/tests/test_lanes.py`
+- Create: `src/scenario/lanes.py`
+- Modify: `tests/_fixtures.py` (synthetic map helper)
+- Test: `tests/scenario/test_lanes.py`
 
 - [ ] **Step 1: Synthetic map helper** (append to `conftest.py`)
 
@@ -127,8 +127,8 @@ def synthetic_map_features():
 ```python
 import numpy as np
 
-from doplan_lang.config import Config
-from doplan_lang.lanes import LaneGraph, LanePose, final_speed, label, manoeuvre, wrap_deg
+from core.config import Config
+from scenario.lanes import LaneGraph, LanePose, final_speed, label, manoeuvre, wrap_deg
 
 from .conftest import synthetic_map_features
 
@@ -202,9 +202,9 @@ def test_manoeuvre_labels_turn_and_lane_change():
     assert wrap_deg(190.0) == -170.0
 ```
 
-- [ ] **Step 3: Run** → FAIL (`No module named doplan_lang.lanes`).
+- [ ] **Step 3: Run** → FAIL (`No module named scenario.lanes`).
 
-- [ ] **Step 4: Implement `lanes.py`**
+- [ ] **Step 4: Implement `scenario/lanes.py`**
 
 ```python
 """Lane graph of one ScenarioNet scenario: what a trajectory does, read off the map (v2 spec 4.1).
@@ -454,23 +454,23 @@ def mode_manoeuvres(pred: dict, graph: LaneGraph | None, cfg: Config) -> tuple[l
 
 - [ ] **Step 5: Run** `test_lanes.py` → PASS. Note in `test_assign_uses_polygon_then_tail` the wrong-way assertion reduces to `is None`; simplify it to `assert g.assign((30.0, 0.4), heading=np.pi) is None`.
 
-- [ ] **Step 6: Move the unpickler.** In `scene_paths.py` delete `_MapUnpickler` and `load_map_features`, add `from .lanes import load_map_features`; in `test_scene_report.py` the import stays `from doplan_lang.scene_paths import ... load_map_features` (re-exported). Run the suite → PASS.
+- [ ] **Step 6: Move the unpickler.** In `scenes/changed.py` delete `_MapUnpickler` and `load_map_features`, add `from .lanes import load_map_features`; in `test_scenes/report.py` the import stays `from scenes.changed import ... load_map_features` (re-exported). Run the suite → PASS.
 
 ---
 
-### Task 3: Compatibility from labels (`geometry.py`)
+### Task 3: Compatibility from labels (`rerank/geometry.py`)
 
 **Files:**
-- Modify: `scripts/doplan_lang/geometry.py`
-- Test: `scripts/doplan_lang/tests/test_geometry.py`
+- Modify: `src/rerank/geometry.py`
+- Test: `tests/rerank/test_geometry.py`
 
 - [ ] **Step 1: Failing test** (append)
 
 ```python
 def test_compat_table_from_labels():
     import numpy as np
-    from doplan_lang.config import INTENTS, Config
-    from doplan_lang.geometry import compat, compat_table_from_labels
+    from core.config import INTENTS, Config
+    from rerank.geometry import compat, compat_table_from_labels
     cfg = Config()
     geometric = np.full((3, len(INTENTS)), 0.5)
     t = compat_table_from_labels(['lane_right', None, 'straight'], [False, True, True], geometric, cfg)
@@ -517,17 +517,17 @@ def compat(features: np.ndarray, probs: dict[str, float], cfg: Config, labels=No
 
 ---
 
-### Task 4: Labels in re-ranking (`rerank.py`)
+### Task 4: Labels in re-ranking (`rerank/fusion.py`)
 
 **Files:**
-- Modify: `scripts/doplan_lang/rerank.py`
-- Test: `scripts/doplan_lang/tests/test_rerank.py`
+- Modify: `src/rerank/fusion.py`
+- Test: `tests/rerank/test_fusion.py`
 
 - [ ] **Step 1: Failing test** (append; the fake prediction's three modes are left arc, right arc, straight from the origin heading 0; place it on the synthetic map at (30, 0) in lane A1 so the right arc (radius 20) ends at (20, -20) + (30, 0) = (50, -20): off every lane → None; the left arc ends at (50, 20): off; the straight mode ends at (60, 0) on A1/B1. Use origin (30, -3.5) in A2 instead so the straight mode is 'straight' and a 2 m drift mode can be tested through a hand-built prediction.)
 
 ```python
 def test_rerank_with_lane_graph_labels(tmp_path):
-    from doplan_lang.lanes import LaneGraph
+    from scenario.lanes import LaneGraph
     from .conftest import synthetic_map_features
     pt = tmp_path / 'pt'; pt.mkdir()
     # hand-built prediction in lane A2 (y = -3.5), heading east: mode 0 drifts 2 m left but stays in A2's
@@ -557,7 +557,7 @@ def test_rerank_with_lane_graph_labels(tmp_path):
 
 The fake prediction must pass the gate: the endpoints spread 3.5 m laterally, under the 4 m gate... Set mode 0 to end at y = +0.5 (4 m spread) so the gate opens: `np.linspace(-3.5, 0.5, 60)`; A1's polygon spans [-1.75, 1.75], so y = 0.5 is in A1. Use that.
 
-- [ ] **Step 2: Run** → FAIL (`graph_for`). **Step 3: Implement.** In `rerank.py`:
+- [ ] **Step 2: Run** → FAIL (`graph_for`). **Step 3: Implement.** In `rerank/fusion.py`:
 
 ```python
 from .lanes import LaneGraph, mode_manoeuvres
@@ -630,11 +630,11 @@ def rerank_pairs(pairs: pd.DataFrame, pt_dir: Path, cfg: Config, intent_fn: Inte
 
 ---
 
-### Task 5: Lane compliance (`evaluate.py`)
+### Task 5: Lane compliance (`rerank/evaluate.py`)
 
 **Files:**
-- Modify: `scripts/doplan_lang/evaluate.py`
-- Test: `scripts/doplan_lang/tests/test_evaluate.py`
+- Modify: `src/rerank/evaluate.py`
+- Test: `tests/rerank/test_evaluate.py`
 
 - [ ] **Step 1: Failing test** (append)
 
@@ -642,8 +642,8 @@ def rerank_pairs(pairs: pd.DataFrame, pt_dir: Path, cfg: Config, intent_fn: Inte
 def test_lane_compliance_frame_and_summary():
     import numpy as np
     import pandas as pd
-    from doplan_lang.config import Config
-    from doplan_lang.evaluate import lane_compliance_frame, mirror_intent, summarize
+    from core.config import Config
+    from rerank.evaluate import lane_compliance_frame, mirror_intent, summarize
     base = dict(pred_file='p', moment='m', log_name='l', annotation_id='a', gated=True, intent='lane_left', fut_valid=60,
                 ade_old=1.0, ade_new=1.0, fde_old=1.0, fde_new=1.0, min_ade=1.0, min_fde=1.0, fut_lat=2.0,
                 old_top1_lat=0.0, new_top1_lat=2.0, cf_top1_lat=-2.0, label_0='straight', label_1='lane_left', label_2=None)
@@ -722,11 +722,11 @@ and the header line gains `f'compatibility from {cfg.compat_source}'`.
 
 ---
 
-### Task 6: Variants and graphs in `run_all.py`; labels in the scene report
+### Task 6: Variants and graphs in `rerank/pipeline.py`; labels in the scene report
 
 **Files:**
-- Modify: `scripts/doplan_lang/run_all.py`, `scripts/doplan_lang/scene_report.py`, `scripts/doplan_lang/scene_paths.py`
-- Test: `scripts/doplan_lang/tests/test_scene_report.py` (label column), `test_integration.py` (coverage)
+- Modify: `src/rerank/pipeline.py`, `src/scenes/report.py`, `src/scenes/changed.py`
+- Test: `tests/scenes/test_report.py` (label column), `test_integration.py` (coverage)
 
 - [ ] **Step 1: run_all.** Add `from .lanes import LaneGraph, load_map_features`, the argument `p.add_argument('--compat', choices=('map', 'geometry'), default=None, help='compatibility source for every variant (default Config.compat_source)')`, apply `cfg = replace(cfg, compat_source=a.compat)` when given, and replace the variants block:
 
@@ -759,7 +759,7 @@ and the header line gains `f'compatibility from {cfg.compat_source}'`.
             plot_examples(df, pt_dir, a.out / 'plots', vcfg)
 ```
 
-- [ ] **Step 2: scene report.** In `scene_report.py` the moments table gets a column `labels (MTR top-1 / fused / recorded)` built as
+- [ ] **Step 2: scene report.** In `scenes/report.py` the moments table gets a column `labels (MTR top-1 / fused / recorded)` built as
 
 ```python
 def _lab(row, which):
@@ -768,19 +768,19 @@ def _lab(row, which):
     return v + ('+stop' if row.get(f'{which}_stop') in (True, 'True') else '')
 ```
 
-printed as `f'{_lab(row, "old_top1")} / {_lab(row, "new_top1")} / {_lab(row, "fut")}'`. `_mtr_only_row` gains the parameter `graph` and fills `old_top1_label/new_top1_label/fut_label/old_top1_stop/new_top1_stop/fut_stop` from `mode_manoeuvres(pred, graph, cfg)`; `scene_table(moments, reranked, pt_dir, cfg, graph_for=None)` passes `graph_for(m.scenario_id)` when given; `main` builds `graph_for` exactly as in run_all (copy the four lines). `rerank.py` does not write `old_top1_stop`; add `row[f'{which}_top1_stop'] = man[row[f'{which}_top1']].stop` to the loop in Task 4 so the columns exist in reranked.csv. In `scene_paths.changed_moments` copy `old_top1_label`, `new_top1_label`, `fut_label` from the row when present (else None) and add them to `CHANGED_COLUMNS`; `changed_markdown` adds a column `labels orig -> new (recorded)`.
+printed as `f'{_lab(row, "old_top1")} / {_lab(row, "new_top1")} / {_lab(row, "fut")}'`. `_mtr_only_row` gains the parameter `graph` and fills `old_top1_label/new_top1_label/fut_label/old_top1_stop/new_top1_stop/fut_stop` from `mode_manoeuvres(pred, graph, cfg)`; `scene_table(moments, reranked, pt_dir, cfg, graph_for=None)` passes `graph_for(m.scenario_id)` when given; `main` builds `graph_for` exactly as in run_all (copy the four lines). `rerank/fusion.py` does not write `old_top1_stop`; add `row[f'{which}_top1_stop'] = man[row[f'{which}_top1']].stop` to the loop in Task 4 so the columns exist in reranked.csv. In `scene_paths.changed_moments` copy `old_top1_label`, `new_top1_label`, `fut_label` from the row when present (else None) and add them to `CHANGED_COLUMNS`; `changed_markdown` adds a column `labels orig -> new (recorded)`.
 
-- [ ] **Step 3: Tests.** In `test_scene_report.py::test_scene_table_and_report` add to the reranked row `'old_top1_label': 'straight', 'new_top1_label': 'turn_left', 'fut_label': 'turn_left', 'old_top1_stop': False, 'new_top1_stop': False, 'fut_stop': False` and assert `'| straight / turn_left / turn_left |' in text`. In `test_integration.py` add `assert metrics['classifier']['label_coverage'] > 0.8 and 'classifier_geometry' in metrics` (measured 0.86 on the toy log; the rest end off-lane or reversing).
+- [ ] **Step 3: Tests.** In `test_scenes/report.py::test_scene_table_and_report` add to the reranked row `'old_top1_label': 'straight', 'new_top1_label': 'turn_left', 'fut_label': 'turn_left', 'old_top1_stop': False, 'new_top1_stop': False, 'fut_stop': False` and assert `'| straight / turn_left / turn_left |' in text`. In `test_integration.py` add `assert metrics['classifier']['label_coverage'] > 0.8 and 'classifier_geometry' in metrics` (measured 0.86 on the toy log; the rest end off-lane or reversing).
 
 - [ ] **Step 4: Run the suite** → PASS (the integration test needs the toy data; it runs on this machine).
 
 ---
 
-### Task 7: Toy simulator (`toysim.py`)
+### Task 7: Toy simulator (`sim/toysim.py`)
 
 **Files:**
-- Create: `scripts/doplan_lang/toysim.py`
-- Test: `scripts/doplan_lang/tests/test_toysim.py`
+- Create: `src/sim/toysim.py`
+- Test: `tests/sim/test_toysim.py`
 
 - [ ] **Step 1: Failing tests**
 
@@ -788,9 +788,9 @@ printed as `f'{_lab(row, "old_top1")} / {_lab(row, "new_top1")} / {_lab(row, "fu
 import numpy as np
 import pandas as pd
 
-from doplan_lang.config import Config
-from doplan_lang.lanes import LaneGraph
-from doplan_lang.toysim import AgentSet, boxes_overlap, score_execution, simulate
+from core.config import Config
+from scenario.lanes import LaneGraph
+from sim.toysim import AgentSet, boxes_overlap, score_execution, simulate
 
 from .conftest import synthetic_map_features
 
@@ -841,7 +841,7 @@ def test_score_execution_on_synthetic_map():
     assert s3['offroad_fraction'] > 0.5 and np.isnan(s3['completion'])
 ```
 
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement `toysim.py`**
+- [ ] **Step 2: Run** → FAIL. **Step 3: Implement `sim/toysim.py`**
 
 ```python
 """Toy simulator (v2 spec 4.6): execute one selected 6 s trajectory with a pure-pursuit tracker on a kinematic
@@ -853,7 +853,7 @@ the log, so a collision after the ego leaves the recorded path is pessimistic. T
 through the same tracker as the reference.
 
 Usage:
-  PYTHONPATH=scripts python3 -m doplan_lang.toysim --scenarionet scenarionet_data/nuplan_scenes \\
+  ./l-mtr toysim --scenarionet data/scenarionet/nuplan_scenes \\
       --reranked outputs/doplan_scenes/reranked.csv --out outputs/doplan_scenes/toysim
 """
 from __future__ import annotations
@@ -1189,7 +1189,7 @@ if __name__ == '__main__':
     main()
 ```
 
-- [ ] **Step 4: Run the suite** → PASS. Add a data-gated test: the recorded future of `3e1942159626505c___ego___40___.pt` executed on the scene-7 scenario has no collision and off-road fraction 0 (skip when `scenarionet_data/nuplan_scenes` is absent).
+- [ ] **Step 4: Run the suite** → PASS. Add a data-gated test: the recorded future of `3e1942159626505c___ego___40___.pt` executed on the scene-7 scenario has no collision and off-road fraction 0 (skip when `data/scenarionet/nuplan_scenes` is absent).
 
 ---
 
@@ -1198,14 +1198,14 @@ if __name__ == '__main__':
 - [ ] **Step 1: scene run.** Move the old scene outputs' CSVs aside is not needed (overwritten). Run:
 
 ```bash
-PYTHONPATH=scripts python3 -m doplan_lang.run_all --scenarionet scenarionet_data/nuplan_scenes --nuplan nuplan_data \
-    --csv nuplan_data/doplan/release_annotationsV1.csv --out outputs/doplan_scenes --no-pt \
+./l-mtr rerank --scenarionet data/scenarionet/nuplan_scenes --nuplan data/nuplan \
+    --csv data/nuplan/doplan/release_annotationsV1.csv --out outputs/doplan_scenes --no-pt \
     --exclude-log 2021.06.09.12.39.51_veh-26_05332_05540 --exclude-log 2021.07.16.21.17.55_veh-26_03772_03842 \
     > logs/doplan_scenes_run_v2.log 2>&1
-PYTHONPATH=scripts python3 -m doplan_lang.scene_report --scenarionet scenarionet_data/nuplan_scenes --nuplan nuplan_data \
-    --csv nuplan_data/doplan/release_annotationsV1.csv --run outputs/doplan_scenes --scenes outputs/doplan_scenes/scenes.csv \
+./l-mtr scene-report --scenarionet data/scenarionet/nuplan_scenes --nuplan data/nuplan \
+    --csv data/nuplan/doplan/release_annotationsV1.csv --run outputs/doplan_scenes --scenes experiments/scenes/scenes.csv \
     > logs/doplan_scenes_report_v2.log 2>&1
-PYTHONPATH=scripts python3 -m doplan_lang.toysim --scenarionet scenarionet_data/nuplan_scenes \
+./l-mtr toysim --scenarionet data/scenarionet/nuplan_scenes \
     --reranked outputs/doplan_scenes/reranked.csv --out outputs/doplan_scenes/toysim > logs/doplan_scenes_toysim.log 2>&1
 ```
 
@@ -1214,13 +1214,13 @@ Expected: the 8.5 to 10 s rows no longer change the top-1 to the stopping mode u
 - [ ] **Step 2: six-log run** (background, minutes):
 
 ```bash
-PYTHONPATH=scripts python3 -m doplan_lang.run_all --scenarionet scenarionet_data/nuplan_doplan --nuplan nuplan_data \
-    --csv nuplan_data/doplan/release_annotationsV1.csv --out outputs/doplan_lang --no-pt > logs/doplan_lang_run_v2.log 2>&1
-PYTHONPATH=scripts python3 -m doplan_lang.toysim --scenarionet scenarionet_data/nuplan_doplan \
-    --reranked outputs/doplan_lang/reranked.csv --out outputs/doplan_lang/toysim > logs/doplan_lang_toysim.log 2>&1
+./l-mtr rerank --scenarionet data/scenarionet/nuplan_doplan --nuplan data/nuplan \
+    --csv data/nuplan/doplan/release_annotationsV1.csv --out outputs/doplan_lang --no-pt > outputs/logs/doplan_lang_run_v2.log 2>&1
+./l-mtr toysim --scenarionet data/scenarionet/nuplan_doplan \
+    --reranked outputs/doplan_lang/reranked.csv --out outputs/doplan_lang/toysim > outputs/logs/doplan_lang_toysim.log 2>&1
 ```
 
-- [ ] **Step 3: README.** Section 2 tables: rows for `lanes.py` and `toysim.py`; test count. Section 4.2: a new paragraph "Lane-grounded re-run (2026-10-26)" with the lane compliance table and the toysim table, keeping the v1 numbers (now the `classifier_geometry` variant). Section 4.3: the scene-7 reading updated with the labels and the simulator outcome. Section 5.7: the `toysim` command and the `--compat geometry` switch. Section 6: `toysim.md` in the document list.
+- [ ] **Step 3: README.** Section 2 tables: rows for `scenario/lanes.py` and `sim/toysim.py`; test count. Section 4.2: a new paragraph "Lane-grounded re-run (2026-10-26)" with the lane compliance table and the toysim table, keeping the v1 numbers (now the `classifier_geometry` variant). Section 4.3: the scene-7 reading updated with the labels and the simulator outcome. Section 5.7: the `toysim` command and the `--compat geometry` switch. Section 6: `toysim.md` in the document list.
 
 ---
 

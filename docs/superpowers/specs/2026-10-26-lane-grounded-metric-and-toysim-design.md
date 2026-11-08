@@ -28,7 +28,7 @@ Not goals: reactive agents, re-planning with MTR in the loop, stage tracking, tr
 ## 2. Inputs and verified facts (2026-10-26)
 
 - ScenarioNet pickle per scenario (`<db>/<subdir>/sd_nuplan_v1.1_<id>.pkl`), readable on the host
-  with the tolerant unpickler already in `scene_paths.py`. `map_features` of scene 7: 369
+  with the tolerant unpickler already in `scenes/changed.py`. `map_features` of scene 7: 369
   `LANE_SURFACE_STREET`, 461 `LANE_SURFACE_UNSTRUCTURE` (intersection connectors in the nuPlan
   converter), 370 road lines, 46 road edges, 35 crosswalks. Every lane has `polyline` (N, 2)
   centreline at about 0.25 m spacing, `polygon` (M, 2), and `entry_lanes`, `exit_lanes`,
@@ -55,15 +55,15 @@ scenario pickle ──► lanes.LaneGraph ──┬─► rerank: per-mode label
                                                   ──► completion / off-road / collision / comfort / tracking
 ```
 
-`lanes.py` is the one place that knows the map. `rerank.py`, `evaluate.py` and `toysim.py`
-consume `Manoeuvre` records; `scene_report.py` prints the labels. `run_all.py` loads one graph
+`scenario/lanes.py` is the one place that knows the map. `rerank/fusion.py`, `rerank/evaluate.py` and `sim/toysim.py`
+consume `Manoeuvre` records; `scenes/report.py` prints the labels. `rerank/pipeline.py` loads one graph
 per scenario, lazily, and reports the v1 geometric compatibility as an ablation variant.
 
 ## 4. Component definitions
 
-### 4.1 Lane graph (`lanes.py`)
+### 4.1 Lane graph (`scenario/lanes.py`)
 
-`load_map_features(scenarionet_dir, scenario_id)` moves here from `scene_paths.py` (which
+`load_map_features(scenarionet_dir, scenario_id)` moves here from `scenes/changed.py` (which
 re-imports it).
 
 `LaneGraph.from_map_features(map_features)`: lanes are the features whose type starts with
@@ -105,7 +105,7 @@ reads as slow); `stop = final_speed < stop_speed_mps` (1.0); `label = label(rout
 when both poses exist, else None. Applies unchanged to a mode, to the recorded future (valid
 rows only) and to an executed simulator path.
 
-### 4.2 Compatibility from labels (`geometry.py`)
+### 4.2 Compatibility from labels (`rerank/geometry.py`)
 
 `compat_table_from_labels(labels, stops, cfg) -> [modes, len(INTENTS)]`: for
 a mode with label L, column L is 1.0 and the other four lateral/straight columns are
@@ -117,7 +117,7 @@ of them, and letting the v1 row through was found to re-admit the reversing-tail
 probs, cfg, labels=None, stops=None)` uses the label table when `cfg.compat_source == 'map'` and
 labels are given, else the v1 table. The v1 mixing with the intent distribution is unchanged.
 
-### 4.3 Re-ranking (`rerank.py`)
+### 4.3 Re-ranking (`rerank/fusion.py`)
 
 `rerank_pairs(pairs, pt_dir, cfg, intent_fn, out_pt_dir=None, graph_for=None)`:
 `graph_for(scenario_id) -> LaneGraph` (None means v1 behaviour, used by old tests). Per
@@ -130,7 +130,7 @@ graph is built once; `run_all` keeps the last two graphs and passes one `manoeuv
 (pred_file -> labels) to all variants, since the labels depend on neither the intent function nor
 the compatibility source.
 
-### 4.4 Lane compliance (`evaluate.py`)
+### 4.4 Lane compliance (`rerank/evaluate.py`)
 
 Population: pairs whose rule intent is lateral, whose recorded future covers the full horizon,
 and whose `fut_label` equals the rule intent (the driver did the instructed manoeuvre within
@@ -141,7 +141,7 @@ lateral-offset compliance, which stays as is for comparison. `summarize` also re
 coverage (fraction of modes with a label) and the distribution of `fut_label`. `metrics.md`
 gains a third table, "lane compliance", and one coverage line.
 
-### 4.5 Variants (`run_all.py`)
+### 4.5 Variants (`rerank/pipeline.py`)
 
 `classifier` (map compatibility, the new default), `classifier_geometry` (v1 compatibility,
 same classifier: the ablation that isolates the map), `rules_only` (map compatibility, rule
@@ -149,7 +149,7 @@ intents). `--compat geometry` switches the default for all variants off (for the
 reruns). A scenario without a pickle yields an empty graph: every mode is unlabelled, the v1
 table applies, and the count is printed and stored in the metrics.
 
-### 4.6 Toy simulator (`toysim.py`)
+### 4.6 Toy simulator (`sim/toysim.py`)
 
 Purpose: outcome rather than agreement. The plan is one selected 6 s trajectory; a tracking
 controller drives a kinematic bicycle along it among agents replayed from the log; the executed
@@ -198,16 +198,16 @@ rate, off-lane rate (fraction of executions with any off-lane step), mean tracki
 percentile of lateral acceleration; before/after differences (`reranked_top1` minus `mtr_top1`)
 with the v1 cluster bootstrap by moment. `cfg.n_example_plots` PNGs of the executions with the
 largest completion or collision change, drawn on the lane geometry with the agents at the
-final step. CLI: `python -m doplan_lang.toysim --scenarionet DIR --reranked reranked.csv --out
+final step. CLI: `python -m sim.toysim --scenarionet DIR --reranked reranked.csv --out
 DIR [--max-pairs N --seed S]`.
 
-### 4.7 Scene report (`scene_report.py`, `scene_paths.py`)
+### 4.7 Scene report (`scenes/report.py`, `scenes/changed.py`)
 
 The moments table and the "changed moments" table gain the label and stop flag of the MTR
 top-1, the re-ranked top-1 and the recorded future, so a change reads as `lane_left -> straight`
 directly. `scene_paths.load_map_features` is imported from `lanes`.
 
-## 5. Configuration (`config.py`)
+## 5. Configuration (`core/config.py`)
 
 Added to `Config`, all with the defaults above: `compat_source = 'map'`, `lane_assign_m = 3.0`,
 `lane_heading_deg = 90.0` (renamed from the v1 value used by the geometric table, which becomes
@@ -220,18 +220,18 @@ Added to `Config`, all with the defaults above: `compat_source = 'map'`, `lane_a
 
 ## 6. Data runs
 
-1. Scene run (`scenarionet_data/nuplan_scenes`, 2 scenarios): `run_all`, `scene_report`,
+1. Scene run (`data/scenarionet/nuplan_scenes`, 2 scenarios): `run_all`, `scene_report`,
    `toysim`, all into `outputs/doplan_scenes/`. Expected: the 8.5 to 10 s "turn_right" picks
    disappear (the stopping mode is labelled `straight` + stop), the 4 to 6 s lane_right cases
    remain, and the simulator reports the recorded future with no collision and no off-road step.
-2. Six-log run (`scenarionet_data/nuplan_doplan`, 411 scenarios, 77,127 pairs): `run_all`
+2. Six-log run (`data/scenarionet/nuplan_doplan`, 411 scenarios, 77,127 pairs): `run_all`
    into `outputs/doplan_lang/` (overwrites the v1 tables; the v1 numbers stay in the README
    under 4.2 and are reproduced by `classifier_geometry`), then `toysim` on the gated pairs.
    Cost: one pickle load per scenario (411 files, about 4 GB) and about 90,000 lane
    assignments; a few minutes. The simulator executes at most two modes per prediction plus the
    recorded future: about 25,000 runs of 60 steps with a vectorised collision test; minutes.
 3. README: section 4 gains the lane compliance and the simulator outcome for both runs,
-   section 2 lists `lanes.py` and `toysim.py`, section 5.7 shows the toysim command.
+   section 2 lists `scenario/lanes.py` and `sim/toysim.py`, section 5.7 shows the toysim command.
 
 ## 7. Failure handling
 

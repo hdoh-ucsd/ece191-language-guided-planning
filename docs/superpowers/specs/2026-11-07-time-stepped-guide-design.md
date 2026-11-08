@@ -27,7 +27,7 @@ the other vehicles and pedestrians, the lane graph (lane ends at intersections, 
 log's `traffic_light_status` table is empty for these frames, so the traffic light itself is
 inferred from the ego stopping 10 m before the end of its lane at an intersection.
 
-## 4. Components (`scripts/doplan_lang/scene_guide.py`)
+## 4. Components (`src/scenes/guide.py`)
 
 ### 4.1 Timeline
 
@@ -107,7 +107,7 @@ deployable trigger. The same script produces the timeline for any converted scen
 
 ## 7. Files
 
-- `scripts/doplan_lang/scene_guide.py`, tests in `scripts/doplan_lang/tests/test_scene_guide.py`
+- `src/scenes/guide.py`, tests in `tests/scenes/test_guide.py`
 - `outputs/doplan_scenes/scenes/scene7/scene7_timeline.csv`, `scene7_guide.csv`, `scene7_guide.json`,
   `scene7_guide.md`, `scene7_texts.csv`, `scene7_guide.png`
 - `outputs/doplan_scenes_guided/`: `guide_scene7.csv` (merged release CSV), run_all outputs, `scenes/scene7/`

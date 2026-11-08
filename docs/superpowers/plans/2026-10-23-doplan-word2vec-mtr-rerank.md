@@ -4,7 +4,7 @@
 
 **Goal:** Train word2vec on doPlan passenger instructions, turn each instruction into an intent distribution, and use it to re-rank the 5 ego trajectory modes that the pretrained MTR model predicts on six annotated nuPlan logs, reporting top-1 ADE/FDE and directional compliance before vs after.
 
-**Architecture:** A host-side Python package `scripts/doplan_lang/` post-processes the `.pt` prediction files that the existing Docker `mtr` service writes. Text -> gensim word2vec -> logistic-regression intent classifier (weak keyword labels) -> alignment of doPlan frame windows to MTR prediction times through the nuPlan log clock -> per-mode geometry features -> gated log-linear fusion of MTR scores with intent compatibility -> metrics and plots. Nothing in the Docker images changes.
+**Architecture:** A host-side Python package `src/` post-processes the `.pt` prediction files that the existing Docker `mtr` service writes. Text -> gensim word2vec -> logistic-regression intent classifier (weak keyword labels) -> alignment of doPlan frame windows to MTR prediction times through the nuPlan log clock -> per-mode geometry features -> gated log-linear fusion of MTR scores with intent compatibility -> metrics and plots. Nothing in the Docker images changes.
 
 **Tech Stack:** Python 3.12 (miniconda at `/root/miniconda3/bin/python3`), numpy 2.1, pandas 2.3, scikit-learn 1.7, torch 2.6 (CPU, to read `.pt`), matplotlib 3.10, gensim 4.4 (new), pytest (new), sqlite3 (stdlib). Data stages use the existing `nuplan-convert` and `mtr` Compose services.
 
@@ -14,8 +14,8 @@
 
 **Conventions for every task:**
 - Run everything from the project root `/root/valeo_mtr_docker`.
-- The package is imported as `doplan_lang`, so set `PYTHONPATH=scripts` (the tests' `conftest.py` does this for pytest).
-- Test command: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests -q`.
+- The packages live under `src/`, so set `PYTHONPATH=src` (tests/conftest.py and pyproject.toml do this for pytest).
+- Test command: `./l-mtr test`.
 - `.pt` files are local pickles produced by our own container; load them with `torch.load(path, map_location='cpu', weights_only=False)`.
 - The doPlan CSV is downloaded from GitHub; it is data. Only ever read it with the `csv` module, never execute anything from that folder.
 
@@ -25,22 +25,22 @@
 
 | Path | Responsibility |
 |---|---|
-| `scripts/doplan_lang/__init__.py` | empty package marker |
-| `scripts/doplan_lang/config.py` | `INTENTS`, `LATERAL_INTENTS`, `EVAL_LOGS`, frozen `Config` dataclass with every threshold |
-| `scripts/doplan_lang/text.py` | normalise, tokenise, clause split, weak intent rules, `Instruction` record, CSV loader |
-| `scripts/doplan_lang/train_word2vec.py` | gensim skip-gram training, vocabulary/neighbour report, CLI |
-| `scripts/doplan_lang/intent.py` | mean-vector sentence embedding, logistic-regression intent classifier, cross-validation report, left/right swap, CLI |
-| `scripts/doplan_lang/align.py` | nuPlan clock: lidar timestamps, scenario start, prediction time, window join, coverage, alignment sanity check |
-| `scripts/doplan_lang/geometry.py` | ego-frame transform, per-mode features (lat, dpsi, path), compatibility table |
-| `scripts/doplan_lang/rerank.py` | gate, log-linear fusion, per-pair re-ranking table, re-ranked `.pt` copies |
-| `scripts/doplan_lang/evaluate.py` | ADE/FDE, compliance, counterfactual, bootstrap CIs, markdown table, example plots |
-| `scripts/doplan_lang/run_all.py` | chains everything for one ScenarioNet database |
-| `scripts/doplan_lang/tests/conftest.py` | puts `scripts/` on `sys.path`, shared fixtures |
-| `scripts/doplan_lang/tests/test_text.py` … `test_integration.py` | one test file per module |
-| `scripts/requirements-doplan.txt` | gensim, pytest pins |
-| `nuplan_data/doplan/release_annotationsV1.csv` | the doPlan annotations (downloaded, data only) |
-| `nuplan_data/nuplan-v1.1/splits/doplan/*.db` | hard links to the six evaluation logs for the converter |
-| `scenarionet_data/nuplan_doplan/` | converted database + `output_MTR/` predictions |
+| `src/__init__.py` | empty package marker |
+| `src/core/config.py` | `INTENTS`, `LATERAL_INTENTS`, `EVAL_LOGS`, frozen `Config` dataclass with every threshold |
+| `src/language/text.py` | normalise, tokenise, clause split, weak intent rules, `Instruction` record, CSV loader |
+| `src/language/word2vec.py` | gensim skip-gram training, vocabulary/neighbour report, CLI |
+| `src/language/intent.py` | mean-vector sentence embedding, logistic-regression intent classifier, cross-validation report, left/right swap, CLI |
+| `src/scenario/align.py` | nuPlan clock: lidar timestamps, scenario start, prediction time, window join, coverage, alignment sanity check |
+| `src/rerank/geometry.py` | ego-frame transform, per-mode features (lat, dpsi, path), compatibility table |
+| `src/rerank/fusion.py` | gate, log-linear fusion, per-pair re-ranking table, re-ranked `.pt` copies |
+| `src/rerank/evaluate.py` | ADE/FDE, compliance, counterfactual, bootstrap CIs, markdown table, example plots |
+| `src/rerank/pipeline.py` | chains everything for one ScenarioNet database |
+| `tests/_fixtures.py` | shared fixtures (tests/conftest.py puts `src/` on `sys.path`) |
+| `tests/language/test_text.py` … `test_integration.py` | one test file per module |
+| `requirements.txt` | gensim, pytest pins |
+| `data/nuplan/doplan/release_annotationsV1.csv` | the doPlan annotations (downloaded, data only) |
+| `data/nuplan/nuplan-v1.1/splits/doplan/*.db` | hard links to the six evaluation logs for the converter |
+| `data/scenarionet/nuplan_doplan/` | converted database + `output_MTR/` predictions |
 | `outputs/doplan_lang/` | word2vec.kv, reports, pairs.csv, coverage.csv, reranked*.csv, reranked_pt/, metrics.json, metrics.md, plots/ |
 
 ---
@@ -48,19 +48,19 @@
 ### Task 0: Package skeleton, dependencies, data file, config
 
 **Files:**
-- Create: `scripts/requirements-doplan.txt`
-- Create: `scripts/doplan_lang/__init__.py`
-- Create: `scripts/doplan_lang/config.py`
-- Create: `scripts/doplan_lang/tests/__init__.py`
-- Create: `scripts/doplan_lang/tests/conftest.py`
-- Create: `scripts/doplan_lang/tests/test_config.py`
-- Download: `nuplan_data/doplan/release_annotationsV1.csv`
+- Create: `requirements.txt`
+- Create: `src/__init__.py`
+- Create: `src/core/config.py`
+- Create: `tests/__init__.py`
+- Create: `tests/_fixtures.py`
+- Create: `tests/core/test_config.py`
+- Download: `data/nuplan/doplan/release_annotationsV1.csv`
 
 - [ ] **Step 1: Install the two new packages**
 
 ```bash
-cat > scripts/requirements-doplan.txt <<'REQ'
-# Host-side doPlan language re-ranking (scripts/doplan_lang). torch is needed only to read the MTR
+cat > requirements.txt <<'REQ'
+# Host-side doPlan language re-ranking (src/). torch is needed only to read the MTR
 # .pt files; install a CPU wheel if it is absent (torch>=2.0). numpy/scipy/joblib come with the pins.
 gensim==4.4.0
 scikit-learn==1.7.0      # intent_clf.joblib is a pickle tied to this version
@@ -69,7 +69,7 @@ matplotlib>=3.8
 scipy>=1.11
 pytest>=8
 REQ
-python3 -m pip install -r scripts/requirements-doplan.txt
+python3 -m pip install -r requirements.txt
 python3 -c "import gensim, pytest; print(gensim.__version__, pytest.__version__)"
 ```
 Expected: `4.4.0 8.x`.
@@ -77,11 +77,11 @@ Expected: `4.4.0 8.x`.
 - [ ] **Step 2: Download the doPlan annotations into their own data folder**
 
 ```bash
-mkdir -p nuplan_data/doplan
-curl -sSL -o nuplan_data/doplan/release_annotationsV1.csv \
+mkdir -p data/nuplan/doplan
+curl -sSL -o data/nuplan/doplan/release_annotationsV1.csv \
   https://raw.githubusercontent.com/Mi3-Lab/doPlan/main/outputs/doPlan_submissions/release_annotationsV1.csv
 python3 -I -c "
-import csv; rows=list(csv.DictReader(open('nuplan_data/doplan/release_annotationsV1.csv', encoding='utf-8')))
+import csv; rows=list(csv.DictReader(open('data/nuplan/doplan/release_annotationsV1.csv', encoding='utf-8')))
 print(len(rows), sum(1 for r in rows if r['passenger_instruction'].strip()))"
 ```
 Expected: `6621 5198`.
@@ -89,11 +89,11 @@ Expected: `6621 5198`.
 - [ ] **Step 3: Create the package and config**
 
 ```bash
-mkdir -p scripts/doplan_lang/tests
-touch scripts/doplan_lang/__init__.py scripts/doplan_lang/tests/__init__.py
+mkdir -p tests
+touch src/__init__.py tests/__init__.py
 ```
 
-`scripts/doplan_lang/config.py`:
+`src/core/config.py`:
 ```python
 """Every tunable number and name used by the doPlan language re-ranking pipeline.
 
@@ -153,7 +153,7 @@ class Config:
     n_example_plots: int = 12
 ```
 
-`scripts/doplan_lang/tests/conftest.py`:
+`tests/_fixtures.py`:
 ```python
 import sys
 from pathlib import Path
@@ -166,9 +166,9 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 - [ ] **Step 4: Write a config test and run it**
 
-`scripts/doplan_lang/tests/test_config.py`:
+`tests/core/test_config.py`:
 ```python
-from doplan_lang.config import Config, EVAL_LOGS, INTENTS, LATERAL_INTENTS
+from core.config import Config, EVAL_LOGS, INTENTS, LATERAL_INTENTS
 
 
 def test_intent_order_is_fixed():
@@ -189,7 +189,7 @@ def test_config_is_frozen_with_defaults():
         return
     raise AssertionError('Config must be frozen')
 ```
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_config.py -q`
+Run: `./l-mtr test/test_config.py -q`
 Expected: `3 passed`.
 
 ---
@@ -197,16 +197,16 @@ Expected: `3 passed`.
 ### Task 1: Text module (spec 4.1)
 
 **Files:**
-- Create: `scripts/doplan_lang/text.py`
-- Test: `scripts/doplan_lang/tests/test_text.py`
+- Create: `src/language/text.py`
+- Test: `tests/language/test_text.py`
 
 - [ ] **Step 1: Write the failing tests**
 
-`scripts/doplan_lang/tests/test_text.py`:
+`tests/language/test_text.py`:
 ```python
 import pytest
 
-from doplan_lang.text import (first_action_clause, make_instruction, normalize, rule_intent,
+from language.text import (first_action_clause, make_instruction, normalize, rule_intent,
                               split_clauses, tokenize)
 
 
@@ -268,10 +268,10 @@ def test_make_instruction_record():
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_text.py -q`
-Expected: `ImportError ... No module named 'doplan_lang.text'`.
+Run: `./l-mtr test/test_text.py -q`
+Expected: `ImportError ... No module named 'language.text'`.
 
-- [ ] **Step 3: Implement `text.py`**
+- [ ] **Step 3: Implement `language/text.py`**
 
 ```python
 """doPlan instruction text: normalisation, tokens, clauses and weak intent rules (spec 4.1).
@@ -386,16 +386,16 @@ def load_annotations(csv_path: Path) -> list[Instruction]:
 
 - [ ] **Step 4: Run the tests**
 
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_text.py -q`
+Run: `./l-mtr test/test_text.py -q`
 Expected: `20 passed`.
 
 - [ ] **Step 5: Smoke the rules on the real CSV and record the label distribution**
 
 ```bash
-PYTHONPATH=scripts python3 -c "
+PYTHONPATH=src python3 -c "
 from collections import Counter
-from doplan_lang.text import load_annotations
-ins = load_annotations('nuplan_data/doplan/release_annotationsV1.csv')
+from language.text import load_annotations
+ins = load_annotations('data/nuplan/doplan/release_annotationsV1.csv')
 print(len(ins), Counter(i.rule_intent for i in ins).most_common())
 print(sum(1 for i in ins if len(i.clauses) > 1), 'multi-clause')"
 ```
@@ -407,7 +407,7 @@ The spec reviewer ran the rules over the real corpus and found about 180 wrong w
 "make a right here" fell to `other` (the plan excluded "right here", the spec did not);
 the nouns "stop sign" / "stop light" and the place-name noun "park" counted as `stop`;
 "drop me off" and "pull up" were missed; "stay in the right lane" became `lane_right`.
-Replace the rule patterns and the start of `rule_intent` in `text.py` with:
+Replace the rule patterns and the start of `rule_intent` in `language/text.py` with:
 
 ```python
 _LANE = re.compile(r"\b(?:lanes?|merge|merging|switch|move over|get over)\b")
@@ -459,7 +459,7 @@ and this test for the connectors the spec's section 8 asks to cover:
 def test_split_clauses_each_connector(text, clauses):
     assert split_clauses(text) == clauses
 ```
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_text.py -q`
+Run: `./l-mtr test/test_text.py -q`
 Expected: `37 passed`. Then rerun Step 5 and report the new label counts (expect `stop` to drop by roughly 150 and `turn_right` to rise by about 30).
 
 - [ ] **Step 7 (added after the Step 6 re-review): three residual mislabels**
@@ -467,7 +467,7 @@ Expected: `37 passed`. Then rerun Step 5 and report the new label counts (expect
 The re-review found about 50 remaining wrong labels: "stopped" as an adjective ("go around
 the stopped car") now counts as `stop`; the noun "drop off zone" ("leave the drop off zone")
 counts as `stop`; and a hold-lane clause that also contains a turn verb ("turn left at the
-intersection and stay in the left lane") returns `straight`. Change `text.py`:
+intersection and stay in the left lane") returns `straight`. Change `language/text.py`:
 
 ```python
 _TURN_VERB = re.compile(r"\b(?:turn|turning|make a|take a|hang a)\b")
@@ -493,12 +493,12 @@ def rule_intent(clause: str) -> str:
     ('merge into the drop off zone', 'other'),
     ('drop me off in the drop off zone', 'stop'),                               # the verb still counts
 ```
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests -q`
+Run: `./l-mtr test`
 Expected: `45 passed`. Rerun Step 5 and report the counts.
 
 - [ ] **Step 8 (added after the Task 0-1 code-quality review): loader test, label check, small rule fixes, counterfactual helper**
 
-In `text.py`:
+In `language/text.py`:
 - Directions include the superlatives: `_LEFT = re.compile(r"\bleft(?:most)?\b")`,
   `_RIGHT = re.compile(r"\bright(?:most)?\b(?!\s+(?:away|now)\b)")`.
 - `_TURN_VERB` must not fire on "make a stop":
@@ -520,8 +520,8 @@ def swap_left_right(text: str) -> str:
 
 In `tests/test_text.py` add:
 ```python
-from doplan_lang.config import INTENTS
-from doplan_lang.text import load_annotations, swap_left_right
+from core.config import INTENTS
+from language.text import load_annotations, swap_left_right
 
 
 def test_load_annotations_filters_and_parses(tmp_path):
@@ -564,7 +564,7 @@ and these `test_rule_intent` cases:
     ('go straight and stop', 'stop'),                          # stop beats straight
     ('make a u turn into the right lane', 'lane_right'),       # lane beats turn, by design
 ```
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests -q`
+Run: `./l-mtr test`
 Expected: `54 passed`. Rerun Step 5 and report the counts.
 
 ---
@@ -572,8 +572,8 @@ Expected: `54 passed`. Rerun Step 5 and report the counts.
 ### Task 2: word2vec training (spec 4.2)
 
 **Files:**
-- Create: `scripts/doplan_lang/train_word2vec.py`
-- Test: `scripts/doplan_lang/tests/test_train_word2vec.py`
+- Create: `src/language/word2vec.py`
+- Test: `tests/language/test_word2vec.py`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -583,9 +583,9 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from doplan_lang.config import Config
-from doplan_lang.text import make_instruction
-from doplan_lang.train_word2vec import report, token_coverage, train, training_sentences
+from core.config import Config
+from language.text import make_instruction
+from language.word2vec import report, token_coverage, train, training_sentences
 
 CORPUS = [
     'turn left at the light', 'turn right at the light', 'stop at the stop sign',
@@ -621,17 +621,17 @@ def test_train_empty_corpus_raises():
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_train_word2vec.py -q`
+Run: `./l-mtr test/test_language/word2vec.py -q`
 Expected: `ImportError`.
 
-- [ ] **Step 3: Implement `train_word2vec.py`**
+- [ ] **Step 3: Implement `language/word2vec.py`**
 
 ```python
 """Train skip-gram word2vec on doPlan instructions and report what it learned (spec 4.2).
 
 Usage:
-  PYTHONPATH=scripts python3 -m doplan_lang.train_word2vec \
-      --csv nuplan_data/doplan/release_annotationsV1.csv --out-dir outputs/doplan_lang
+  ./l-mtr word2vec \
+      --csv data/nuplan/doplan/release_annotationsV1.csv --out-dir outputs/doplan_lang
 Evaluation logs (config.EVAL_LOGS) are excluded from training unless --exclude-log is given.
 
 The output is a gensim KeyedVectors file (a pickle tied to the gensim version; large models add a
@@ -716,7 +716,7 @@ if __name__ == '__main__':
 
 - [ ] **Step 4: Run the tests**
 
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_train_word2vec.py -q`
+Run: `./l-mtr test/test_language/word2vec.py -q`
 Expected: `3 passed`. (The empty-corpus guard, `Config.sg`/`Config.negative`, the stronger
 determinism assertion, the `--exclude-log` help text, `encoding='utf-8'` and the docstring note on
 pretrained vectors were added after the Task 2 code-quality review; apply them with Task 3.)
@@ -724,8 +724,8 @@ pretrained vectors were added after the Task 2 code-quality review; apply them w
 - [ ] **Step 5: Train on the real corpus and read the report**
 
 ```bash
-PYTHONPATH=scripts python3 -m doplan_lang.train_word2vec \
-  --csv nuplan_data/doplan/release_annotationsV1.csv --out-dir outputs/doplan_lang
+./l-mtr word2vec \
+  --csv data/nuplan/doplan/release_annotationsV1.csv --out-dir outputs/doplan_lang
 cat outputs/doplan_lang/word2vec_report.md
 ```
 Expected: 5108 training instructions (5198 minus the 90 on the six evaluation logs), vocabulary about 600 words (the corpus has 996 distinct words, 616 of them occurring at least twice), coverage of evaluation-log tokens above 0.9, and neighbours of `left` that include `right`. Observed 2026-10-23: vocabulary 616, coverage 0.993, cosine(left, right) 0.590, 5.5 s. Keep the report; it is part of the deliverable.
@@ -735,8 +735,8 @@ Expected: 5108 training instructions (5198 minus the 90 on the six evaluation lo
 ### Task 3: Intent classifier (spec 4.3)
 
 **Files:**
-- Create: `scripts/doplan_lang/intent.py`
-- Test: `scripts/doplan_lang/tests/test_intent.py`
+- Create: `src/language/intent.py`
+- Test: `tests/language/test_intent.py`
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -745,10 +745,10 @@ from dataclasses import replace
 
 import numpy as np
 
-from doplan_lang.config import Config, INTENTS
-from doplan_lang.intent import cross_validate, dataset, predict_proba, sentence_vector, train_classifier
-from doplan_lang.text import make_instruction
-from doplan_lang.train_word2vec import train
+from core.config import Config, INTENTS
+from language.intent import cross_validate, dataset, predict_proba, sentence_vector, train_classifier
+from language.text import make_instruction
+from language.word2vec import train
 
 TEMPLATES = {
     'turn_left': ['turn left at the light', 'make a left at the intersection', 'take a left turn'],
@@ -791,21 +791,21 @@ def test_classifier_recovers_rules_and_handles_oov():
 
 
 ```
-(`swap_left_right` lives in `text.py` since Task 1 Step 8 and is tested there.)
+(`swap_left_right` lives in `language/text.py` since Task 1 Step 8 and is tested there.)
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_intent.py -q`
+Run: `./l-mtr test/test_intent.py -q`
 Expected: `ImportError`.
 
-- [ ] **Step 3: Implement `intent.py`**
+- [ ] **Step 3: Implement `language/intent.py`**
 
 ```python
 """Mean-word2vec sentence vectors and the weakly supervised intent classifier (spec 4.3).
 
 Usage:
-  PYTHONPATH=scripts python3 -m doplan_lang.intent \
-      --csv nuplan_data/doplan/release_annotationsV1.csv \
+  ./l-mtr intent \
+      --csv data/nuplan/doplan/release_annotationsV1.csv \
       --kv outputs/doplan_lang/word2vec.kv --out-dir outputs/doplan_lang
 Writes intent_clf.joblib, intent_cv.json and intent_report.md.
 """
@@ -935,13 +935,13 @@ if __name__ == '__main__':
 
 - [ ] **Step 4: Run the tests**
 
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_intent.py -q`
+Run: `./l-mtr test/test_intent.py -q`
 Expected: `2 passed`.
 
 - [ ] **Step 5: Train on the real corpus and read the report**
 
 ```bash
-PYTHONPATH=scripts python3 -m doplan_lang.intent --csv nuplan_data/doplan/release_annotationsV1.csv \
+./l-mtr intent --csv data/nuplan/doplan/release_annotationsV1.csv \
   --kv outputs/doplan_lang/word2vec.kv --out-dir outputs/doplan_lang
 sed -n 1,40p outputs/doplan_lang/intent_report.md
 ```
@@ -950,7 +950,7 @@ Expected: CV accuracy against the rules above 0.85 (the classifier is learning k
 - [ ] **Step 6 (added after the first Task 3 run): one more rule gap**
 
 The report showed "make a left right here" / "turn left right here" labelled `other` by the rules
-(both direction words present). In `text.py`, after computing `left` and `right` in `rule_intent`, add:
+(both direction words present). In `language/text.py`, after computing `left` and `right` in `rule_intent`, add:
 ```python
     if left and right and re.search(r'\bright here\b', c):
         right = False          # "left, right here": "right here" is a place, not a direction
@@ -958,8 +958,8 @@ The report showed "make a left right here" / "turn left right here" labelled `ot
 and add to `test_rule_intent`: `('make a left right here', 'turn_left')`, `('turn left right here', 'turn_left')`.
 Then rerun Step 5 of this task and record the new CV accuracy.
 
-- [ ] **Step 7 (cleanups from the Task 3 code-quality review, applied with Task 4):** `text.py` gets a
-module constant `_RIGHT_HERE = re.compile(r"\bright here\b")` used by the guard above; `intent.py`
+- [ ] **Step 7 (cleanups from the Task 3 code-quality review, applied with Task 4):** `language/text.py` gets a
+module constant `_RIGHT_HERE = re.compile(r"\bright here\b")` used by the guard above; `language/intent.py`
 gets `if len(set(y)) < 2: raise ValueError(f'need at least two intent classes to cross-validate, got {sorted(set(y))}')`
 at the top of `cross_validate`, the comment `# backstop: synthetic all-OOV rows labelled 'other'; predict_proba also short-circuits the zero vector`
 on `_N_ZERO_ROWS`, and type hints `report(cv: dict, clf: Pipeline, kv: KeyedVectors, rows: list[Instruction], seed: int = 0, n_examples: int = 30) -> str`;
@@ -982,8 +982,8 @@ classifier and rules disagree.
 ### Task 4: Alignment on the nuPlan clock (spec 4.4)
 
 **Files:**
-- Create: `scripts/doplan_lang/align.py`
-- Test: `scripts/doplan_lang/tests/test_align.py`
+- Create: `src/scenario/align.py`
+- Test: `tests/scenario/test_align.py`
 
 **How the time axis really works (found while executing; replaces the first draft of this task).**
 nuPlan's devkit builds a scenario from the lidar_pc rows with `timestamp >= int(anchor + offset*1e6)`,
@@ -1002,11 +1002,11 @@ import numpy as np
 import pytest
 import torch
 
-from doplan_lang.align import (AlignmentError, FRAMES_PER_STEP, LidarFrames, build_pairs, coverage_table,
+from scenario.align import (AlignmentError, FRAMES_PER_STEP, LidarFrames, build_pairs, coverage_table,
                                list_ego_predictions, log_start_us, prediction_frame, prediction_time_us,
                                prediction_times, sanity_check, scenario_start_frame, window_us)
-from doplan_lang.config import Config
-from doplan_lang.text import make_instruction
+from core.config import Config
+from language.text import make_instruction
 
 T0 = 1_000_000_000
 
@@ -1116,10 +1116,10 @@ def test_sanity_check_passes_on_consistent_track_and_fails_otherwise(tmp_path):
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_align.py -q`
+Run: `./l-mtr test/test_align.py -q`
 Expected: `ImportError`.
 
-- [ ] **Step 3: Implement `align.py`**
+- [ ] **Step 3: Implement `scenario/align.py`**
 
 ```python
 """Put doPlan windows and MTR ego predictions on the nuPlan log clock (spec 4.4).
@@ -1320,7 +1320,7 @@ def sanity_check(frames: LidarFrames, meta: dict, pt_dir: Path, cfg: Config,
 
 - [ ] **Step 4: Run the tests**
 
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_align.py -q`
+Run: `./l-mtr test/test_align.py -q`
 Expected: `9 passed`.
 
 - [ ] **Step 5: Run the sanity check against the real toy data**
@@ -1329,11 +1329,11 @@ The toy inference was run with the default `debug_max_nb_scenarios=2`, so only 2
 scenarios have ego predictions; check those two.
 
 ```bash
-PYTHONPATH=scripts python3 -c "
+PYTHONPATH=src python3 -c "
 from pathlib import Path
-from doplan_lang.align import list_ego_predictions, load_lidar_frames, load_summary, sanity_check
-from doplan_lang.config import Config
-sn = Path('scenarionet_data/nuplan_toy'); db = Path('nuplan_data/nuplan-v1.1/splits/mini/2021.08.24.13.12.55_veh-45_00386_00472.db')
+from scenario.align import list_ego_predictions, load_lidar_frames, load_summary, sanity_check
+from core.config import Config
+sn = Path('data/scenarionet/nuplan_toy'); db = Path('data/nuplan/nuplan-v1.1/splits/mini/2021.08.24.13.12.55_veh-45_00386_00472.db')
 fr = load_lidar_frames(db); have = {s for _, s, _ in list_ego_predictions(sn / 'output_MTR')}
 for sid, meta in load_summary(sn).items():
     print(sanity_check(fr, meta, sn / 'output_MTR', Config()) if sid in have else f'{sid}: no ego predictions')"
@@ -1347,7 +1347,7 @@ The converter's scenarios overlap heavily (the six toy scenarios start within 2 
 last 15 to 20 s), so one moment of driving yields several MTR predictions and `coverage_table`
 overstated coverage by counting all of them. Each pair now carries a `moment` key (log name plus the
 prediction time rounded to the 0.5 s stride), coverage counts distinct moments, and Task 7's
-bootstrap resamples moments rather than pairs. Changes in `align.py`:
+bootstrap resamples moments rather than pairs. Changes in `scenario/align.py`:
 
 ```python
 PAIR_COLUMNS = TIME_COLUMNS + ['moment', 'annotation_id', 'clip_id', 'instruction', 'first_clause', 'rule_intent']
@@ -1385,7 +1385,7 @@ rerun Step 5 (unchanged numbers).
 On the six real logs the check failed 174 of 411 scenarios (errors up to 1.5 m, concentrated on lane
 changes and high lateral acceleration; no frame shift fixed them). Cause: nuPlan's `ego_pose` is the
 rear axle, ScenarioNet records the vehicle centre, and the two displacements differ whenever the heading
-changes (the toy scenarios barely turned, so they passed). `align.py` gains
+changes (the toy scenarios barely turned, so they passed). `scenario/align.py` gains
 `rear_axle_to_centre_m(meta)` = (front_length - rear_length) / 2 from `ego_vehicle_parameters` (1.461 m
 for the Pacifica; 0.0 when absent) and `ego_centre_xy(frames, frame, offset_m)`; `sanity_check` compares
 centre displacements. With that, all 411 scenarios agree to within 3 mm (median 0.1 mm). Test:
@@ -1430,8 +1430,8 @@ and `('cc___ego___5___.pt', 'cc', 5)` (frame 613) share a moment, and `('cc___eg
 ### Task 5: Geometry features and compatibility (spec 4.5)
 
 **Files:**
-- Create: `scripts/doplan_lang/geometry.py`
-- Test: `scripts/doplan_lang/tests/test_geometry.py`
+- Create: `src/rerank/geometry.py`
+- Test: `tests/rerank/test_geometry.py`
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1439,8 +1439,8 @@ and `('cc___ego___5___.pt', 'cc', 5)` (frame 613) share a moment, and `('cc___eg
 import numpy as np
 import pytest
 
-from doplan_lang.config import Config, INTENTS
-from doplan_lang.geometry import compat, compat_table, future_features, mode_features, to_ego_frame, traj_features
+from core.config import Config, INTENTS
+from rerank.geometry import compat, compat_table, future_features, mode_features, to_ego_frame, traj_features
 
 
 def arc(radius, angle_deg, n=60, left=True):
@@ -1521,10 +1521,10 @@ def test_compat_mixes_by_probability():
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_geometry.py -q`
+Run: `./l-mtr test/test_geometry.py -q`
 Expected: `ImportError`.
 
-- [ ] **Step 3: Implement `geometry.py`**
+- [ ] **Step 3: Implement `rerank/geometry.py`**
 
 ```python
 """Per-mode trajectory features in the ego frame and intent compatibility (spec 4.5).
@@ -1617,7 +1617,7 @@ def compat(features: np.ndarray, probs: dict[str, float], cfg: Config) -> np.nda
 
 - [ ] **Step 4: Run the tests**
 
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_geometry.py -q`
+Run: `./l-mtr test/test_geometry.py -q`
 Expected: `7 passed`. (`expit` and the lateral ego-frame case were added after the Task 5 code-quality review.)
 
 (Execution note 2026-10-23: the first draft summed the path over the waypoints only, which drops the
@@ -1630,13 +1630,13 @@ or U-turn modes with near-zero MTR score; the formulas give them low turn compat
 ### Task 6: Gate, fusion and the re-ranking table (spec 4.6)
 
 **Files:**
-- Create: `scripts/doplan_lang/rerank.py`
-- Modify: `scripts/doplan_lang/tests/conftest.py` (add the fake-prediction helper)
-- Test: `scripts/doplan_lang/tests/test_rerank.py`
+- Create: `src/rerank/fusion.py`
+- Modify: `tests/_fixtures.py` (add the fake-prediction helper)
+- Test: `tests/rerank/test_fusion.py`
 
 - [ ] **Step 1: Add a fake-prediction helper to `conftest.py`**
 
-Append to `scripts/doplan_lang/tests/conftest.py`:
+Append to `tests/_fixtures.py`:
 ```python
 import numpy as np
 import pytest
@@ -1678,18 +1678,18 @@ def fake_pred_dir(tmp_path):
 
 - [ ] **Step 2: Write the failing tests**
 
-`scripts/doplan_lang/tests/test_rerank.py`:
+`tests/rerank/test_fusion.py`:
 ```python
 import numpy as np
 import pandas as pd
 import pytest
 import torch
 
-from doplan_lang.align import PAIR_COLUMNS
-from doplan_lang.config import Config
-from doplan_lang.geometry import mode_features
-from doplan_lang.rerank import fuse, gate_open, load_prediction, one_hot, rerank_pairs, wrap_deg
-from doplan_lang.text import rule_intent
+from scenario.align import PAIR_COLUMNS
+from core.config import Config
+from rerank.geometry import mode_features
+from rerank.fusion import fuse, gate_open, load_prediction, one_hot, rerank_pairs, wrap_deg
+from language.text import rule_intent
 
 from .conftest import write_fake_prediction
 
@@ -1771,10 +1771,10 @@ def test_closed_gate_leaves_ranking(tmp_path):
 
 - [ ] **Step 3: Run to verify failure**
 
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_rerank.py -q`
+Run: `./l-mtr test/test_rerank.py -q`
 Expected: `ImportError`.
 
-- [ ] **Step 4: Implement `rerank.py`**
+- [ ] **Step 4: Implement `rerank/fusion.py`**
 
 ```python
 """Decision-point gate and log-linear fusion of MTR mode scores with intent compatibility (spec 4.6).
@@ -1892,7 +1892,7 @@ sweeps lambda to show its effect on the real pairs.)
 
 - [ ] **Step 5: Run the tests**
 
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_rerank.py -q`
+Run: `./l-mtr test/test_rerank.py -q`
 Expected: `7 passed`. (The plausible-mode gate, `wrap_deg`, `Config.gate_min_score` and the two
 identity tests were added after the Task 6 spec review: on the toy data the first gate opened on all 58
 predictions because modes with MTR scores near 1e-6 created the spread.)
@@ -1902,8 +1902,8 @@ predictions because modes with MTR scores near 1e-6 created the spread.)
 ### Task 7: Metrics, bootstrap CIs, markdown table, example plots (spec 5)
 
 **Files:**
-- Create: `scripts/doplan_lang/evaluate.py`
-- Test: `scripts/doplan_lang/tests/test_evaluate.py`
+- Create: `src/rerank/evaluate.py`
+- Test: `tests/rerank/test_evaluate.py`
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1915,12 +1915,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from doplan_lang.align import PAIR_COLUMNS
-from doplan_lang.config import Config
-from doplan_lang.evaluate import (add_errors, ade_fde, bootstrap_diff, compliance_frame, plot_examples,
+from scenario.align import PAIR_COLUMNS
+from core.config import Config
+from rerank.evaluate import (add_errors, ade_fde, bootstrap_diff, compliance_frame, plot_examples,
                                   summarize, write_markdown)
-from doplan_lang.rerank import one_hot, rerank_pairs
-from doplan_lang.text import rule_intent
+from rerank.fusion import one_hot, rerank_pairs
+from language.text import rule_intent
 
 from .conftest import write_fake_prediction
 
@@ -1999,10 +1999,10 @@ def test_summarize_markdown_and_plots(tmp_path):
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_evaluate.py -q`
+Run: `./l-mtr test/test_evaluate.py -q`
 Expected: `ImportError`.
 
-- [ ] **Step 3: Implement `evaluate.py`**
+- [ ] **Step 3: Implement `rerank/evaluate.py`**
 
 ```python
 """Metrics and plots for re-ranked (prediction, annotation) pairs (spec 5).
@@ -2200,7 +2200,7 @@ def plot_examples(df: pd.DataFrame, pt_dir: Path, out_dir: Path, cfg: Config) ->
 
 
 def main(argv=None) -> None:
-    p = argparse.ArgumentParser(description='Evaluate one reranked.csv (run_all.py normally does this).')
+    p = argparse.ArgumentParser(description='Evaluate one reranked.csv (rerank/pipeline.py normally does this).')
     p.add_argument('--reranked', type=Path, required=True)
     p.add_argument('--pt-dir', type=Path, required=True)
     p.add_argument('--out-dir', type=Path, required=True)
@@ -2222,7 +2222,7 @@ if __name__ == '__main__':
 
 - [ ] **Step 4: Run the tests**
 
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_evaluate.py -q`
+Run: `./l-mtr test/test_evaluate.py -q`
 Expected: `5 passed`.
 
 - [ ] **Step 5 (added after the Task 7 spec review): compliance population, CIs in the table, JSON NaN**
@@ -2231,7 +2231,7 @@ Findings: `compliance_frame` always filtered on `gated`, so the "all" row's comp
 gated one; the compliance CI was in metrics.json but not in the table; the compliance population was
 chosen by each variant's own intent, so classifier and rules-only rows counted different pairs; FDE and
 `fut_lat` use the last valid step, so a short future is not a 6 s endpoint; `json.dumps` writes bare
-`NaN`. Changes in `evaluate.py`:
+`NaN`. Changes in `rerank/evaluate.py`:
 
 ```python
 def compliance_frame(df: pd.DataFrame, cfg: Config, intent_col: str = 'rule_intent') -> pd.DataFrame:
@@ -2273,7 +2273,7 @@ def test_compliance_population_uses_rule_label_and_full_future(tmp_path):
 
 
 def test_json_safe_and_markdown_ci_column(tmp_path):
-    from doplan_lang.evaluate import _json_safe
+    from rerank.evaluate import _json_safe
     assert _json_safe({'a': math.nan, 'b': [1.0, math.nan], 'c': {'d': math.nan}}) == {'a': None, 'b': [1.0, None], 'c': {'d': None}}
     df, _, cfg = _reranked(tmp_path)
     m = summarize(df, cfg)
@@ -2305,11 +2305,11 @@ Suite: expect 96 passed.
 
 ---
 
-### Task 8: `run_all.py` and the end-to-end test on the toy log
+### Task 8: `rerank/pipeline.py` and the end-to-end test on the toy log
 
 **Files:**
-- Create: `scripts/doplan_lang/run_all.py`
-- Test: `scripts/doplan_lang/tests/test_integration.py`
+- Create: `src/rerank/pipeline.py`
+- Test: `tests/rerank/test_pipeline.py`
 
 - [ ] **Step 1: Write the failing integration test**
 
@@ -2319,14 +2319,14 @@ import json
 
 import pytest
 
-from doplan_lang import run_all
+from rerank import pipeline
 
 from .conftest import PROJECT_ROOT
 
 TOY_LOG = '2021.08.24.13.12.55_veh-45_00386_00472'
-SCENARIONET = PROJECT_ROOT / 'scenarionet_data' / 'nuplan_toy'
-DB = PROJECT_ROOT / 'nuplan_data' / 'nuplan-v1.1' / 'splits' / 'mini' / f'{TOY_LOG}.db'
-CSV = PROJECT_ROOT / 'nuplan_data' / 'doplan' / 'release_annotationsV1.csv'
+SCENARIONET = paths.SCENARIONET / 'nuplan_toy'
+DB = paths.NUPLAN / 'nuplan-v1.1' / 'splits' / 'mini' / f'{TOY_LOG}.db'
+CSV = paths.NUPLAN / 'doplan' / 'release_annotationsV1.csv'
 have_data = (SCENARIONET / 'output_MTR').is_dir() and DB.exists() and CSV.exists()
 
 
@@ -2358,18 +2358,18 @@ def test_full_chain_on_toy_log(tmp_path):
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests/test_integration.py -q`
+Run: `./l-mtr test/test_integration.py -q`
 Expected: `ImportError` (not a skip; the toy data is present on this machine).
 
-- [ ] **Step 3: Implement `run_all.py`**
+- [ ] **Step 3: Implement `rerank/pipeline.py`**
 
 ```python
 """Chain text -> word2vec -> intent -> align -> rerank -> evaluate for one ScenarioNet database.
 
 Usage (from the project root):
-  PYTHONPATH=scripts python3 -m doplan_lang.run_all \
-      --scenarionet scenarionet_data/nuplan_doplan --nuplan nuplan_data \
-      --csv nuplan_data/doplan/release_annotationsV1.csv --out outputs/doplan_lang
+  ./l-mtr rerank \
+      --scenarionet data/scenarionet/nuplan_doplan --nuplan data/nuplan \
+      --csv data/nuplan/doplan/release_annotationsV1.csv --out outputs/doplan_lang
 
 word2vec and the intent classifier are trained once into --out and reused unless --retrain.
 """
@@ -2473,14 +2473,14 @@ if __name__ == '__main__':
 
 - [ ] **Step 4: Run the whole test suite**
 
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests -q`
+Run: `./l-mtr test`
 Expected: all tests pass, including `test_full_chain_on_toy_log` (it trains word2vec on the real corpus, so allow about a minute).
 
 - [ ] **Step 5: Run the chain by hand on the toy data and look at one plot**
 
 ```bash
-PYTHONPATH=scripts python3 -m doplan_lang.run_all --scenarionet scenarionet_data/nuplan_toy \
-  --nuplan nuplan_data --csv nuplan_data/doplan/release_annotationsV1.csv --out outputs/doplan_lang_toy
+./l-mtr rerank --scenarionet data/scenarionet/nuplan_toy \
+  --nuplan data/nuplan --csv data/nuplan/doplan/release_annotationsV1.csv --out outputs/doplan_lang_toy
 cat outputs/doplan_lang_toy/coverage.csv | head -3
 ```
 Expected: the alignment check passes for 2 of 6 scenarios (the toy inference was capped at 2), then `SystemExit: no (prediction, annotation) pairs` because the toy log has no doPlan annotations. That is the correct behaviour for this log; the real run is Task 11.
@@ -2517,14 +2517,14 @@ Observed 2026-10-23: the short window holds 34 of the 58 predictions; 92 pairs; 
 
 - [ ] **Step 7 (added after the final package review): small cleanups before the data run**
 
-- `run_all.py`: add `--no-pt` (skip writing `reranked_pt/`; the real run would produce 20k to 85k files,
+- `rerank/pipeline.py`: add `--no-pt` (skip writing `reranked_pt/`; the real run would produce 20k to 85k files,
   up to about 1 GB per lambda); rename evaluate's `_json_safe` to `json_safe` and add
-  `write_metrics(metrics, out_dir, cfg)` in `evaluate.py` (json with `allow_nan=False` + markdown) used by
+  `write_metrics(metrics, out_dir, cfg)` in `rerank/evaluate.py` (json with `allow_nan=False` + markdown) used by
   both `evaluate.main` and `run_all`; make the empty-`checks` message say "no scenario has two or more ego
   predictions in ..."; unify the `--exclude-log` help text across train_word2vec, intent and run_all
   ("logs to hold out of training; REPLACES config.EVAL_LOGS when given; repeatable").
 - `evaluate.write_markdown`: the skipped-subset note names the variant(s) actually skipped.
-- `config.py`: delete the unused `step_s` (alignment is frame-based); `requirements-doplan.txt` as in Task 0.
+- `core/config.py`: delete the unused `step_s` (alignment is frame-based); `requirements-doplan.txt` as in Task 0.
 - `tests/test_integration.py`: remove the debug `print`; pass `--no-pt` in a second, cheap assertion that
   `reranked_pt/` is then absent (reuse the trained models in `out` by calling `run_all.main` again with
   `--no-pt`; it skips training because the files exist).
@@ -2535,13 +2535,13 @@ Observed 2026-10-23: the short window holds 34 of the 58 predictions; 92 pairs; 
 ### Task 9: Fetch the six evaluation logs and the Singapore map
 
 **Files:**
-- Download into: `nuplan_data/nuplan-v1.1/splits/mini/*.db`, `nuplan_data/maps/sg-one-north/**/map.gpkg`
-- Create: `nuplan_data/nuplan-v1.1/splits/doplan/*.db` (hard links)
+- Download into: `data/nuplan/nuplan-v1.1/splits/mini/*.db`, `data/nuplan/maps/sg-one-north/**/map.gpkg`
+- Create: `data/nuplan/nuplan-v1.1/splits/doplan/*.db` (hard links)
 
 - [ ] **Step 1: Fetch logs and map with range requests (about 420 MB; files already on disk are skipped)**
 
 ```bash
-python3 scripts/fetch_nuplan_toy.py --dest nuplan_data \
+./l-mtr fetch --dest data/nuplan \
   --log 2021.10.11.02.57.41_veh-50_00352_00535 \
   --log 2021.10.11.08.31.07_veh-50_01750_01948 \
   --log 2021.10.11.02.57.41_veh-50_01522_02088 \
@@ -2555,27 +2555,27 @@ Expected: six `integrity=ok` lines (three with `location=sg-one-north`, three wi
 - [ ] **Step 2: Give the converter a folder that holds only these six logs**
 
 ```bash
-mkdir -p nuplan_data/nuplan-v1.1/splits/doplan
+mkdir -p data/nuplan/nuplan-v1.1/splits/doplan
 for l in 2021.10.11.02.57.41_veh-50_00352_00535 2021.10.11.08.31.07_veh-50_01750_01948 \
          2021.10.11.02.57.41_veh-50_01522_02088 2021.08.17.18.54.02_veh-45_00665_01065 \
          2021.08.17.17.17.01_veh-45_02314_02798 2021.08.17.16.57.11_veh-08_01200_01636; do
-  ln -f nuplan_data/nuplan-v1.1/splits/mini/$l.db nuplan_data/nuplan-v1.1/splits/doplan/$l.db
+  ln -f data/nuplan/nuplan-v1.1/splits/mini/$l.db data/nuplan/nuplan-v1.1/splits/doplan/$l.db
 done
-ls -l nuplan_data/nuplan-v1.1/splits/doplan/
+ls -l data/nuplan/nuplan-v1.1/splits/doplan/
 ```
 Expected: six `.db` files, same sizes as in `splits/mini/`. (`ln -f` makes hard links; if the filesystem refuses, use `cp` instead; 185 MB.)
 
 - [ ] **Step 3: Confirm the doPlan windows fall inside each log**
 
 ```bash
-PYTHONPATH=scripts python3 -c "
+PYTHONPATH=src python3 -c "
 from pathlib import Path
-from doplan_lang.align import load_lidar_frames
-from doplan_lang.config import EVAL_LOGS
-from doplan_lang.text import load_annotations
-ins = load_annotations('nuplan_data/doplan/release_annotationsV1.csv')
+from scenario.align import load_lidar_frames
+from core.config import EVAL_LOGS
+from language.text import load_annotations
+ins = load_annotations('data/nuplan/doplan/release_annotationsV1.csv')
 for log in EVAL_LOGS:
-    fr = load_lidar_frames(Path(f'nuplan_data/nuplan-v1.1/splits/doplan/{log}.db'))
+    fr = load_lidar_frames(Path(f'data/nuplan/nuplan-v1.1/splits/doplan/{log}.db'))
     length = (fr.ts[-1] - fr.ts[0]) / 1e6
     mine = [i for i in ins if i.clip_id == log]
     print(f'{log}: {length:.1f} s, {len(mine)} instructions, max end {max(i.end_frame for i in mine) * 0.2:.1f} s')"
@@ -2587,7 +2587,7 @@ Expected: for every log, `max end` is at most the log length (a window ending af
 ### Task 10: Convert and predict (Docker; needs Docker Desktop running with WSL integration)
 
 **Files:**
-- Create: `scenarionet_data/nuplan_doplan/` (converter output), `scenarionet_data/nuplan_doplan/output_MTR/` (predictions)
+- Create: `data/scenarionet/nuplan_doplan/` (converter output), `data/scenarionet/nuplan_doplan/output_MTR/` (predictions)
 
 - [ ] **Step 1: Check Docker is reachable**
 
@@ -2610,8 +2610,8 @@ Expected: `logs:` lists six `.db` files; `maps:` lists two `map.gpkg`; the final
 
 ```bash
 docker compose run --rm -e SCENARIONET_DIR=/mnt/scenarionet/nuplan_doplan \
-  mtr bash /opt/mtr-scripts/run_inference.sh debug_max_nb_scenarios=100000 2>&1 | tee logs/nuplan_doplan_infer.log
-ls scenarionet_data/nuplan_doplan/output_MTR | grep -c '___ego___'
+  mtr bash /opt/mtr-src/mtr/run_inference.sh debug_max_nb_scenarios=100000 2>&1 | tee logs/nuplan_doplan_infer.log
+ls data/scenarionet/nuplan_doplan/output_MTR | grep -c '___ego___'
 ```
 Expected: no error; the count of ego prediction files is roughly 30 per scenario. If `output_MTR already contains predictions`, move the old folder aside first (the upstream script refuses to overwrite).
 
@@ -2626,9 +2626,9 @@ Expected: no error; the count of ego prediction files is roughly 30 per scenario
 - [ ] **Step 1: Run the whole chain**
 
 ```bash
-PYTHONPATH=scripts python3 -m doplan_lang.run_all \
-  --scenarionet scenarionet_data/nuplan_doplan --nuplan nuplan_data \
-  --csv nuplan_data/doplan/release_annotationsV1.csv --out outputs/doplan_lang --retrain \
+./l-mtr rerank \
+  --scenarionet data/scenarionet/nuplan_doplan --nuplan data/nuplan \
+  --csv data/nuplan/doplan/release_annotationsV1.csv --out outputs/doplan_lang --retrain \
   2>&1 | tee logs/doplan_lang_run.log
 ```
 Expected: `alignment check passed for N of N scenarios` with worst displacement error under 0.05 m; a pairs/coverage line; then the metrics table. Read `outputs/doplan_lang/metrics.md`, `coverage.csv`, and the PNGs under `outputs/doplan_lang/plots/`.
@@ -2639,8 +2639,8 @@ Expected: `alignment check passed for N of N scenarios` with worst displacement 
 for lam in 2 4; do
   mkdir -p outputs/doplan_lang_lam$lam
   cp outputs/doplan_lang/word2vec.kv outputs/doplan_lang/intent_clf.joblib outputs/doplan_lang_lam$lam/
-  PYTHONPATH=scripts python3 -m doplan_lang.run_all --scenarionet scenarionet_data/nuplan_doplan \
-    --nuplan nuplan_data --csv nuplan_data/doplan/release_annotationsV1.csv --out outputs/doplan_lang_lam$lam --lam $lam --no-pt
+  ./l-mtr rerank --scenarionet data/scenarionet/nuplan_doplan \
+    --nuplan data/nuplan --csv data/nuplan/doplan/release_annotationsV1.csv --out outputs/doplan_lang_lam$lam --lam $lam --no-pt
 done
 ```
 (The model files are copied first so they are reused rather than retrained; `--no-pt` skips the
@@ -2650,7 +2650,7 @@ compliance for lambda 1, 2 and 4 in one table in the README section.
 - [ ] **Step 2: Judge coverage**
 
 ```bash
-PYTHONPATH=scripts python3 -c "
+PYTHONPATH=src python3 -c "
 import pandas as pd; c = pd.read_csv('outputs/doplan_lang/coverage.csv')
 print(c.frac_covered.describe()); print('zero-coverage annotations:', int((c.n_moments == 0).sum()), 'of', len(c))"
 ```
@@ -2662,18 +2662,18 @@ Append to `README.md`:
 ```markdown
 ## 7. doPlan language re-ranking of MTR modes
 
-`scripts/doplan_lang/` trains word2vec on the doPlan passenger instructions
-(`nuplan_data/doplan/release_annotationsV1.csv`), turns each instruction into an intent
+`src/` trains word2vec on the doPlan passenger instructions
+(`data/nuplan/doplan/release_annotationsV1.csv`), turns each instruction into an intent
 distribution with a weakly supervised classifier, aligns doPlan windows with MTR ego
 predictions through the nuPlan log clock, and re-ranks MTR's 5 modes where they fork.
 Design: `docs/superpowers/specs/2026-10-23-doplan-word2vec-mtr-rerank-design.md`.
 
 ```bash
-python3 -m pip install -r scripts/requirements-doplan.txt
-PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests -q
+python3 -m pip install -r requirements.txt
+./l-mtr test
 # after Task 9/10 of the plan (six annotated logs converted + predicted):
-PYTHONPATH=scripts python3 -m doplan_lang.run_all --scenarionet scenarionet_data/nuplan_doplan \
-  --nuplan nuplan_data --csv nuplan_data/doplan/release_annotationsV1.csv --out outputs/doplan_lang
+./l-mtr rerank --scenarionet data/scenarionet/nuplan_doplan \
+  --nuplan data/nuplan --csv data/nuplan/doplan/release_annotationsV1.csv --out outputs/doplan_lang
 ```
 
 Outputs in `outputs/doplan_lang/`: `word2vec.kv` + `word2vec_report.md`, `intent_clf.joblib` +
@@ -2686,7 +2686,7 @@ Then paste the table from `outputs/doplan_lang/metrics.md` under the new section
 
 - [ ] **Step 4: Final full test run**
 
-Run: `PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests -q`
+Run: `./l-mtr test`
 Expected: all passed.
 
 (Execution notes 2026-10-24: conversion gave 411 scenarios (233 Pittsburgh, 178 Singapore);
@@ -2702,11 +2702,11 @@ lambda (0.695 -> 0.778/0.824/0.839/0.848) while gated top-1 ADE worsens (1.694 -
 ### Task 12 (only if Task 11 step 2 says coverage is thin): converter scenario-spacing knob
 
 **Files:**
-- Modify: `scripts/patch_nuplan_convert.py` (add one entry to `PATCHES['scenarionet']`)
+- Modify: `src/ingest/patch_convert.py` (add one entry to `PATCHES['scenarionet']`)
 
 - [ ] **Step 1: Add the patch entry**
 
-In `scripts/patch_nuplan_convert.py`, inside the `'scenarionet': [ ... ]` list, after the `remove_invalid_goals` entry, add:
+In `src/ingest/patch_convert.py`, inside the `'scenarionet': [ ... ]` list, after the `remove_invalid_goals` entry, add:
 ```python
         (
             'scenarionet/converter/nuplan/utils.py',
@@ -2724,7 +2724,7 @@ The `import os` requirement is already satisfied by the earlier patch in the sam
 
 ```bash
 docker compose build nuplan-convert
-rm -rf scenarionet_data/nuplan_doplan
+rm -rf data/scenarionet/nuplan_doplan
 docker compose run --rm -e NUPLAN_RAW_DIR=/mnt/nuplan/nuplan-v1.1/splits/doplan \
   -e SCENARIONET_OUT=/mnt/scenarionet/nuplan_doplan -e NUM_WORKERS=4 \
   -e NUPLAN_TIMESTAMP_THRESHOLD_S=3 nuplan-convert 2>&1 | tee logs/nuplan_doplan_convert_dense.log

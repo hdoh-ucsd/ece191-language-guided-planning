@@ -56,28 +56,28 @@ Decisions already taken (brainstorming 2026-10-23):
 
 ## 3. Architecture
 
-Host-side package `scripts/doplan_lang/` (Python 3.12, miniconda; new dependencies:
+Host-side package `src/` (Python 3.12, miniconda; new dependencies:
 gensim 4.4, pytest). Nothing in the Docker images changes except an optional converter
 knob (section 6). Every module has one job and a plain-data interface (CSV, parquet/CSV
 tables, .kv, .joblib, JSON).
 
 | Module | Does | Reads | Writes |
 |---|---|---|---|
-| `text.py` | normalise, tokenise, split clauses, weak intent rules | CSV | in-memory records |
-| `train_word2vec.py` | train skip-gram, report vocabulary and neighbours | text | `word2vec.kv`, `word2vec_report.md` |
-| `intent.py` | sentence vector, intent classifier train/predict | `.kv`, text | `intent_clf.joblib`, `intent_report.md` |
-| `align.py` | absolute times, window join, coverage | nuPlan .db, summary.pkl, output_MTR | `pairs.csv`, `coverage.csv` |
-| `geometry.py` | per-mode features, intent compatibility | one prediction | arrays |
-| `rerank.py` | gate + score fusion over all pairs | `pairs.csv`, .pt files, clf | `reranked.csv` |
-| `evaluate.py` | metrics, plots | `reranked.csv`, .pt files | `metrics.json`, `metrics.md`, PNGs |
-| `config.py` | all thresholds and paths in one dataclass | | |
+| `language/text.py` | normalise, tokenise, split clauses, weak intent rules | CSV | in-memory records |
+| `language/word2vec.py` | train skip-gram, report vocabulary and neighbours | text | `word2vec.kv`, `word2vec_report.md` |
+| `language/intent.py` | sentence vector, intent classifier train/predict | `.kv`, text | `intent_clf.joblib`, `intent_report.md` |
+| `scenario/align.py` | absolute times, window join, coverage | nuPlan .db, summary.pkl, output_MTR | `pairs.csv`, `coverage.csv` |
+| `rerank/geometry.py` | per-mode features, intent compatibility | one prediction | arrays |
+| `rerank/fusion.py` | gate + score fusion over all pairs | `pairs.csv`, .pt files, clf | `reranked.csv` |
+| `rerank/evaluate.py` | metrics, plots | `reranked.csv`, .pt files | `metrics.json`, `metrics.md`, PNGs |
+| `core/config.py` | all thresholds and paths in one dataclass | | |
 
-All outputs go under `outputs/doplan_lang/`. A single `run_all.py` chains the modules
+All outputs go under `outputs/doplan_lang/`. A single `rerank/pipeline.py` (`l-mtr rerank`) chains the modules
 for one database directory and one CSV.
 
 ## 4. Component definitions
 
-### 4.1 Text (`text.py`)
+### 4.1 Text (`language/text.py`)
 
 - Normalise: lowercase, strip, collapse whitespace, map "stopsign" -> "stop sign",
   "stoplight" -> "stop light", "u-turn"/"uturn" -> "u turn"; tokens = `[a-z']+`.
@@ -109,7 +109,7 @@ for one database directory and one CSV.
   Rule precedence is lane > turn > stop > straight so that "merge left then stop at the
   light" gets lane_left for its first clause.
 
-### 4.2 word2vec (`train_word2vec.py`)
+### 4.2 word2vec (`language/word2vec.py`)
 
 - Corpus: tokenised instructions (whole instruction, not just first clause) from every
   doPlan clip except the six evaluation logs in section 6. Blank rows are dropped.
@@ -120,7 +120,7 @@ for one database directory and one CSV.
   intersection, exit, and the cosine between left and right (expected high; recorded so
   the limitation is documented).
 
-### 4.3 Intent classifier (`intent.py`)
+### 4.3 Intent classifier (`language/intent.py`)
 
 - Sentence vector = mean of word vectors of the first clause, OOV tokens skipped. An
   all-OOV clause gives the zero vector, which maps to `other` by construction (the
@@ -135,7 +135,7 @@ for one database directory and one CSV.
 - Output probabilities P(intent | clause) are what re-ranking consumes. The rule label is
   also kept so the evaluation can run with rules-only as an ablation.
 
-### 4.4 Alignment (`align.py`)
+### 4.4 Alignment (`scenario/align.py`)
 
 - Per log: `t0 = min(lidar_pc.timestamp)` from the .db; doPlan window =
   `[t0 + 0.2 s * start_frame, t0 + 0.2 s * end_frame]`.
@@ -162,7 +162,7 @@ for one database directory and one CSV.
   from the scenario's `ego_vehicle_parameters`), within 0.05 m, and the heading in `gt_trajs` row 20 must match
   that ego_pose yaw within 0.02 rad. A failed check stops the run with the scenario named.
 
-### 4.5 Geometry and compatibility (`geometry.py`)
+### 4.5 Geometry and compatibility (`rerank/geometry.py`)
 
 Ego frame at prediction time: origin at `gt_trajs[20, :2]`, x axis along
 `gt_trajs[20, 6]`. For each mode: rotate the 60 waypoints into this frame.
@@ -186,7 +186,7 @@ Compatibility `c(mode, intent)` in (0, 1], smooth so that lambda has a meaning:
 Each is floored at 0.02 so no mode is zeroed. Compatibility with a distribution:
 `c(mode) = sum_i P(intent_i) * c(mode, intent_i)`.
 
-### 4.6 Gate and fusion (`rerank.py`)
+### 4.6 Gate and fusion (`rerank/fusion.py`)
 
 - Gate open when, among the plausible modes (normalised MTR score at least
   `gate_min_score` = 0.05; fewer than two plausible modes means closed), the max pairwise
@@ -203,7 +203,7 @@ Each is floored at 0.02 so no mode is zeroed. Compatibility with a distribution:
   a prediction can fall in several windows) with `pred_scores` replaced and the original
   kept as `pred_scores_mtr`, so the existing plotting scripts still work.
 
-## 5. Evaluation (`evaluate.py`)
+## 5. Evaluation (`rerank/evaluate.py`)
 
 Unit = one (ego prediction, annotation) pair. Metrics on gated pairs (headline) and on
 all pairs (context), each before and after:
@@ -233,7 +233,7 @@ the largest score change in either direction.
 ## 6. Data run
 
 Evaluation logs (all in the nuPlan mini split; text-record counts from
-`nuplan_data/doplan_clip_inventory.csv`):
+`data/nuplan/doplan_clip_inventory.csv`):
 
 | log | city | length | text records | .db size |
 |---|---|---|---|---|
@@ -249,17 +249,17 @@ annotations and is skipped. Total 90 text records; about 185 MB of logs plus the
 Singapore map (Pittsburgh map already on disk).
 
 Steps:
-1. `scripts/fetch_nuplan_toy.py --dest nuplan_data --log ... --city sg-one-north`
+1. `src/ingest/fetch.py --dest data/nuplan --log ... --city sg-one-north`
    (repeatable flags) into the existing layout. The Pittsburgh toy log stays where it is;
    the converter is pointed at a separate raw folder listing only the six logs, via the
    existing `NUPLAN_RAW_DIR` variable, so the toy database is untouched.
 2. `docker compose run --rm -e NUPLAN_RAW_DIR=... -e SCENARIONET_OUT=/mnt/scenarionet/nuplan_doplan nuplan-convert`.
-3. `docker compose run --rm -e SCENARIONET_DIR=/mnt/scenarionet/nuplan_doplan mtr bash /opt/mtr-scripts/run_inference.sh debug_max_nb_scenarios=100000`.
-4. `python3 scripts/doplan_lang/run_all.py --scenarionet scenarionet_data/nuplan_doplan --nuplan nuplan_data --csv <doPlan csv> --out outputs/doplan_lang`.
+3. `docker compose run --rm -e SCENARIONET_DIR=/mnt/scenarionet/nuplan_doplan mtr bash /opt/mtr-src/mtr/run_inference.sh debug_max_nb_scenarios=100000`.
+4. `./l-mtr rerank --scenarionet data/scenarionet/nuplan_doplan --nuplan data/nuplan --csv <doPlan csv> --out outputs/doplan_lang`.
 
 Optional knob if coverage is thin: expose the converter's hardcoded
 `scenario_filter.timestamp_threshold_s=10` through an environment variable in
-`scripts/patch_nuplan_convert.py` (same pattern as `NUPLAN_REMOVE_INVALID_GOALS`). Not
+`src/ingest/patch_convert.py` (same pattern as `NUPLAN_REMOVE_INVALID_GOALS`). Not
 applied in the first run; the first run reports coverage with the default.
 
 Constraint: Docker Desktop with WSL integration must be running for steps 2 and 3. It was
@@ -280,7 +280,7 @@ not reachable from the shell on 2026-10-23.
 
 ## 8. Testing
 
-pytest under `scripts/doplan_lang/tests/`, runnable on the host without Docker:
+pytest under `tests/`, runnable on the host without Docker:
 - `test_text.py`: normalisation, clause splitting on each connector, every rule with a
   positive and a negative example, "right now" not labelled turn_right.
 - `test_geometry.py`: synthetic left arc gives lat > 0 and dpsi > 0; mirrored arc negative;
@@ -290,7 +290,7 @@ pytest under `scripts/doplan_lang/tests/`, runnable on the host without Docker:
   expected pairs and coverage fractions; boundary frames inclusive.
 - `test_rerank.py`: lambda = 0 leaves scores unchanged; closed gate leaves scores unchanged;
   a left-turn intent with one left mode raises that mode's score.
-- `test_integration.py`: runs the full chain on `scenarionet_data/nuplan_toy` with one
+- `test_integration.py`: runs the full chain on `data/scenarionet/nuplan_toy` with one
   fabricated annotation covering the toy log, asserting the pipeline produces the
   expected files and that the alignment check passes on real data.
 
@@ -319,4 +319,4 @@ Known v1 limitations recorded during execution (2026-10-23), candidates for a se
 Retraining or fine-tuning MTR, a learned fusion head, stage tracking across clauses,
 re-ranking for non-ego agents, pretrained word vectors, video or CLIP features, and the Las
 Vegas or Boston logs. Each can be added behind the existing interfaces: swap the `.kv`
-file, add a gate function, or point `run_all.py` at another database.
+file, add a gate function, or point `rerank/pipeline.py` at another database.
