@@ -1,0 +1,5 @@
+annotation_id,clip_id,start_frame,end_frame,window_duration_sec,passenger_instruction,referential_label,is_blank,annotator_id
+guide_scene7_01,2021.07.16.21.17.55_veh-26_03772_03842,7,33,5.2,Take a right at the stop sign.,Guide,false,scene_guide
+guide_scene7_02,2021.07.16.21.17.55_veh-26_03772_03842,34,52,3.6,Keep going straight in this lane.,Guide,false,scene_guide
+guide_scene7_03,2021.07.16.21.17.55_veh-26_03772_03842,53,86,6.6000000000000005,Slow down and stop at the light ahead.,Guide,false,scene_guide
+guide_scene7_04,2021.07.16.21.17.55_veh-26_03772_03842,87,106,3.8000000000000003,Go straight when the light turns green.,Guide,false,scene_guide

@@ -1,0 +1,136 @@
+{
+ "scene": "scene7",
+ "clip_id": "2021.07.16.21.17.55_veh-26_03772_03842",
+ "scenario_id": "3e1942159626505c",
+ "scenario_start_log_s": 1.599209,
+ "scene_offset_s": 1.999107,
+ "config": {
+  "standstill_mps": 1.0,
+  "turn_window_s": 2.0,
+  "turn_deg": 10.0,
+  "stop_trigger_m": 35.0,
+  "min_stage_s": 0.5,
+  "braking_frac": 0.99,
+  "lead_lat_m": 1.8,
+  "lead_max_m": 80.0,
+  "frame_s": 0.2
+ },
+ "texts": {
+  "turn_right": "Take a right at the stop sign.",
+  "turn_left": "Take a left.",
+  "straight": "Keep going straight in this lane.",
+  "stop": "Slow down and stop at the light ahead.",
+  "stop_obstacle": "Slow down and stop behind the car ahead.",
+  "proceed": "Go straight when the light turns green."
+ },
+ "raw_stages": [
+  {
+   "kind": "stopped",
+   "t_on": 0.0,
+   "t_off": 0.9,
+   "trigger": "speed < 1 m/s"
+  },
+  {
+   "kind": "turn_right",
+   "t_on": 0.9,
+   "t_off": 5.0,
+   "trigger": "heading change over the next 2 s >= 10 deg"
+  },
+  {
+   "kind": "stop_obstacle",
+   "t_on": 5.0,
+   "t_off": 11.3,
+   "trigger": "stopped object ahead within 35 m (0.3 m at the closest)"
+  },
+  {
+   "kind": "stop",
+   "t_on": 11.3,
+   "t_off": 14.4,
+   "trigger": "stop line within 35 m (21.4 m); standstill at 14.4 s"
+  },
+  {
+   "kind": "stopped",
+   "t_on": 14.4,
+   "t_off": 16.0,
+   "trigger": "speed < 1 m/s"
+  },
+  {
+   "kind": "proceed",
+   "t_on": 16.0,
+   "t_off": 20.0,
+   "trigger": "moving again after the stop"
+  }
+ ],
+ "stages": [
+  {
+   "kind": "turn_right",
+   "t_on": 0.0,
+   "t_off": 5.0,
+   "trigger": "heading change over the next 2 s >= 10 deg"
+  },
+  {
+   "kind": "stop_obstacle",
+   "t_on": 5.0,
+   "t_off": 11.3,
+   "trigger": "stopped object ahead within 35 m (0.3 m at the closest)"
+  },
+  {
+   "kind": "stop",
+   "t_on": 11.3,
+   "t_off": 16.0,
+   "trigger": "stop line within 35 m (21.4 m); standstill at 14.4 s"
+  },
+  {
+   "kind": "proceed",
+   "t_on": 16.0,
+   "t_off": 20.0,
+   "trigger": "moving again after the stop"
+  }
+ ],
+ "rows": [
+  {
+   "annotation_id": "guide_scene7_01",
+   "clip_id": "2021.07.16.21.17.55_veh-26_03772_03842",
+   "start_frame": 7,
+   "end_frame": 31,
+   "window_duration_sec": 4.800000000000001,
+   "passenger_instruction": "Take a right at the stop sign.",
+   "referential_label": "Guide",
+   "is_blank": "false",
+   "annotator_id": "scene_guide"
+  },
+  {
+   "annotation_id": "guide_scene7_02",
+   "clip_id": "2021.07.16.21.17.55_veh-26_03772_03842",
+   "start_frame": 32,
+   "end_frame": 63,
+   "window_duration_sec": 6.2,
+   "passenger_instruction": "Slow down and stop behind the car ahead.",
+   "referential_label": "Guide",
+   "is_blank": "false",
+   "annotator_id": "scene_guide"
+  },
+  {
+   "annotation_id": "guide_scene7_03",
+   "clip_id": "2021.07.16.21.17.55_veh-26_03772_03842",
+   "start_frame": 64,
+   "end_frame": 86,
+   "window_duration_sec": 4.4,
+   "passenger_instruction": "Slow down and stop at the light ahead.",
+   "referential_label": "Guide",
+   "is_blank": "false",
+   "annotator_id": "scene_guide"
+  },
+  {
+   "annotation_id": "guide_scene7_04",
+   "clip_id": "2021.07.16.21.17.55_veh-26_03772_03842",
+   "start_frame": 87,
+   "end_frame": 106,
+   "window_duration_sec": 3.8000000000000003,
+   "passenger_instruction": "Go straight when the light turns green.",
+   "referential_label": "Guide",
+   "is_blank": "false",
+   "annotator_id": "scene_guide"
+  }
+ ]
+}

@@ -1,0 +1,5 @@
+stage,instruction
+turn_right,Take a right at the stop sign.
+straight,Keep going straight in this lane.
+stop,Slow down and stop at the light ahead.
+proceed,Go straight when the light turns green.

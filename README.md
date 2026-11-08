@@ -84,7 +84,7 @@ Three ideas carry the re-ranking:
 | Data fetcher | `scripts/fetch_nuplan_toy.py` | Pulls single logs and maps out of the official nuPlan archives with HTTP range requests, so neither the 8.5 GB mini split nor the 150 GB train archives are downloaded whole. |
 | Inference and inspection | `scripts/run_inference.sh`, `scripts/toy_nuscenes.sh`, `scripts/inspect_io.py`, `scripts/plot_prediction.py`, `scripts/check_checkpoint.py`, `scripts/check_ops.py` | Run the pretrained model, verify the checkpoint and the CUDA ops, report every input and output tensor, plot forecasts. |
 | Language re-ranking | `scripts/doplan_lang/` | The doPlan side: text, word2vec, intent classifier, alignment, geometry, gate and fusion, metrics (table below). |
-| Tests | `scripts/doplan_lang/tests/` | 118 pytest tests: unit tests per module (synthetic lane graph, fake predictions, box overlap) plus an end-to-end run on the toy log. |
+| Tests | `scripts/doplan_lang/tests/` | 144 pytest tests: unit tests per module (synthetic lane graph, fake predictions, box overlap) plus an end-to-end run on the toy log. |
 
 `scripts/doplan_lang/`, in pipeline order:
 
@@ -361,6 +361,172 @@ Follow-ups from this run: stage tracking (apply an instruction only when its sto
 is near), and the rest of the teammate's scene list, with an instruction for scenes like Scene 1
 where doPlan has no text at the start.
 
+### 4.4 Time-stepped guide on Scene 7 (run of 2026-11-07)
+
+The runs above apply an instruction to every prediction inside its doPlan window. The windows are
+long (Scene 7: 42 to 67 s) and say nothing about *when* the stop sign, the light or the car ahead
+is actually in front of the ego, which is why "get behind the black suv at the stoplight" picked a
+stopping mode during the right turn in section 4.3. This run gives the re-ranker a guide per time
+step instead, built from what is in front of the car in the scene's own scenario. The camera video
+of the clip is not in the repository; the converted scenario (201 steps at 10 Hz from 2 s before
+the start timestamp, 94 other agents, the lane graph) stands in for it. The log's traffic-light
+table is empty for these frames, so the light is inferred from the ego coming to rest 10 m before
+the end of its lane at the intersection. Code: `scripts/doplan_lang/scene_guide.py`; design note:
+`docs/superpowers/specs/2026-11-07-time-stepped-guide-design.md`; outputs in
+`outputs/doplan_scenes/scenes/scene7/scene7_guide.*` and `outputs/doplan_scenes_guided/`.
+
+**Stages of the recorded drive.** Fixed rules cut the drive into stages: standstill below 1 m/s
+(the stop definition of the lane module); a turn while the heading changes by 10 degrees or more
+over the next 2 s; a stop stage from the moment the stop line is within 35 m until the standstill;
+runs of 0.5 s or less merge into the next. Each stage carries one instruction, worded with the
+scene's landmarks (`scene7_texts.csv`), and the stages are written as doPlan-schema rows (frames at
+5 per second), so `run_all.py` runs unchanged with the release CSV in which the clip's seven doPlan
+rows are replaced by these four:
+
+| stage | from (s) | to (s) | trigger | instruction | intent |
+|---|---|---|---|---|---|
+| turn_right | -2.0 | 3.4 | at rest at the stop sign, then heading change >= 10 deg over 2 s | Take a right at the stop sign. | turn_right |
+| straight | 3.4 | 7.1 | moving, no turn, stop line farther than 35 m | Keep going straight in this lane. | straight |
+| stop | 7.1 | 14.0 | stop line within 35 m (34.6 m); at rest from 12.4 to 14.0 s | Slow down and stop at the light ahead. | stop |
+| proceed | 14.0 | 18.0 | moving again after the stop | Go straight when the light turns green. | straight |
+
+**The guide per time step** (seconds from the scene start, every prediction moment of the report;
+`scene7_guide.md` has the full table from -2 to 18 s):
+
+| t (s) | ego speed (m/s) | stop line (m) | lead vehicle gap (m) | nearest pedestrian (m, side) | instruction |
+|---|---|---|---|---|---|
+| 0.0 | 2.4 | 1 (stop sign) | - | 3.4, right | Take a right at the stop sign. |
+| 0.5 to 3.0 | 2.7 to 3.6 | in the intersection | - | 3.5 to 3.6, right | Take a right at the stop sign. |
+| 3.5 | 4.1 | 54 | - | 4.2, right | Keep going straight in this lane. |
+| 4.0 to 5.0 | 4.6 to 5.3 | 52 to 47 | - | 5.6 to 9.8, right | Keep going straight in this lane. |
+| 5.5 to 7.0 | 5.6 to 6.2 | 44 to 35 | 44 (moving at 5 to 6 m/s) | 12 to 21, left | Keep going straight in this lane. |
+| 7.5 to 9.0 | 6.2 to 5.8 | 32 to 23 | 43 to 44 | 19 to 8.6, right (walking towards the ego) | Slow down and stop at the light ahead. |
+| 9.5 to 10.5 | 5.3 to 4.1 | 20 to 15 | 45 to 47 | 5.4 to 2.7, right | Slow down and stop at the light ahead. |
+| 11.0 to 12.0 | 3.2 to 1.4 | 14 to 11 | 49 to 54 | 3.3 to 6.4, right | Slow down and stop at the light ahead. |
+
+The lead vehicle is the SUV-sized car that is 44 m ahead once the turn is done; it goes through
+the light at 6 to 8 s and leaves the lane, so by the time the ego stops there is nothing in front
+of it. The two pedestrians walk towards the ego on the right-hand sidewalk 2.7 m from its path.
+
+**Experiment arms.** MTR alone; the doPlan windows (the run of section 4.3, re-reported here to
+12 s); and the time-stepped guide, with the same word2vec and classifier copied from that run,
+the same lambda (1.0), gate and lane-grounded compatibility. 25 moments every 0.5 s from the scene
+start to 12 s, each with a full 6 s recorded future (`outputs/doplan_scenes_guided/compare.md`).
+
+| over the 25 moments, 0 to 12 s | MTR | doPlan windows | time-stepped guide |
+|---|---|---|---|
+| mean top-1 ADE (m) | 2.97 | 3.06 | 2.27 |
+| mean top-1 FDE (m) | 8.47 | 8.94 | 5.97 |
+| moments where the top-1 changed (closer / farther) | - | 13 (5 / 8) | 7 (6 / 1) |
+| toy simulator, same moments: collisions / off-lane executions | 0 / 0 | 1 / 1 | 0 / 0 |
+
+Over the guided run's own pairs (one per moment, 39 moments from -2 to 17.5 s) the gated top-1 ADE
+falls from 2.42 to 1.85 m (-0.57 [-1.06, -0.20], 36 moments), lane compliance from 0.89 to 1.00
+(9 pairs), and the simulated completion of the instructed manoeuvre from 0.67 to 0.89
+(`outputs/doplan_scenes_guided/metrics.md`, `toysim/toysim.md`). Completion is not comparable
+across the two instruction tables: the guide's instructions are the ones the driver carries out,
+most doPlan instructions are not acted on within any 6 s window.
+
+![Scene 7: timeline, guide and per-moment ADE](outputs/doplan_scenes_guided/scene7_guide_compare.png)
+
+*Top: ego speed with the four guide stages and their wording. Middle: what the car sees, distance
+to the stop line, gap to the lead vehicle, distance to the nearest pedestrian. Bottom: top-1 ADE per
+moment for the three arms (where a run has no active instruction it keeps MTR's order).*
+
+What changed, read from the figure and `outputs/doplan_scenes_guided/scenes/scene7/scene7.md`:
+
+- 0.5 to 3.5 s: the stop instruction no longer exists during the turn, so the 1.1 -> 3.2 m to
+  0.9 -> 5.3 m losses of section 4.3 are gone; "take a right at the stop sign" confirms MTR's turn.
+- 4.0 to 5.5 s: "keep going straight in this lane" suppresses the left-drifting mode that MTR
+  ranks first (5.0 s: 1.9 -> 1.0 m; 5.5 s: 2.4 -> 0.7 m) and costs 0.2 m at 4.0 s, where the
+  straight mode it picks is shorter than the drive. The doPlan arm's "switch one lane to the left"
+  had pushed the other way (4.5 and 6.0 s).
+- 8.5 to 10.5 s: the stop stage picks a stopping mode at four moments (8.5 s: 5.7 -> 3.5 m;
+  9.5 s: 5.4 -> 0.5 m; 10.0 s: 4.8 -> 1.4 m; 10.5 s: 6.6 -> 2.0 m). The same picks were the "lucky"
+  gains of section 4.3; here they are timed by the stop line. At 7.5 and 8.0 s the gate is closed
+  or no plausible mode stops, at 9.0 s MTR's top-1 already stops by the label but not by the path,
+  and from 11 s on MTR's own top-1 is the stopping mode.
+
+Caveats. The stage boundaries come from the recorded drive, so the guide has oracle timing: this
+is the headroom of a time-aware guide on one scene, not a trigger that runs on its own. The guided
+run's one simulated collision is at -2 s (outside the table): the same sharper right turn through
+the pedestrian at the corner as in section 4.3, so timing alone does not fix a mode that cuts the
+corner; a collision check on the candidates and automatic triggers (light state, a stopped lead
+vehicle) are the next steps.
+
+### 4.5 Video input -> environment -> encoder input: a parked car added to Scene 7 (run of 2026-11-07)
+
+The question behind this run: can we put an obstacle into the scene at a time and place of our
+choosing, feed the changed environment to MTR's encoder, and see a difference? The pipeline is
+`scripts/doplan_lang/scene_edit.py` (design note
+`docs/superpowers/specs/2026-11-07-scene-edit-obstacles-design.md`). The video supplies the frame of
+reference, not pixels: the scene (clip id, start timestamp) selects the converted scenario, and the
+obstacle is specified in video terms, seconds from the scene start and metres ahead of and beside
+the car at a chosen video time (`outputs/doplan_scenes/scenes/scene7/scene7_obstacles.json`).
+
+```
+scene (clip + start)  ──►  ScenarioNet scenario  ──►  + obstacle tracks  ──►  edited database
+                                                                                 │
+                              guide (stop_obstacle stage from the timeline) ◄────┤
+                                                                                 ▼
+                                              MTR encoder (UniTraj cache, 64 nearest agents) ──► 5 modes
+                                                                                 │
+                                       re-rank with the guide ──► scene report, simulator, compare
+```
+
+The edit here: a parked car (4.6 m) in the ego's lane, 30 m ahead of the ego's position at 4.0 s
+(just after the right turn), present from 3.0 s to the end of the scenario. The recorded driver,
+who never saw it, passes that spot at about 9.3 s. Three things had to hold for the edited
+environment to reach the encoder, and all three were checked:
+
+- The edited pickle loads in the MTR container. Host numpy 2 writes `numpy._core` module paths
+  that the container's numpy 1 cannot import, so `scene_edit` pickles with the numpy 1 paths and
+  writes the converter's nested database layout (`scenarionet_data/nuplan_scenes_edit/`).
+- The obstacle is in the encoder's input. In the UniTraj cache, the ego sample at 5.0 s holds the
+  car as one of 38 agents with history: 25.1 m ahead, 0.2 m right of the ego's axis, stationary
+  over its 21-step history, vehicle one-hot; at 8.0 s it is 7.4 m ahead.
+- The output responds to it. MTR's predictions are identical to the unedited run before 3.0 s (the
+  pipeline is deterministic) and differ from 3.0 s on.
+
+**The guide reacts as intended.** The timeline of the edited scenario sees the parked car as a
+stopped lead vehicle 34 m ahead at 3.0 s, and the stage rules open an obstacle stop stage from
+3.0 to 9.3 s ("Slow down and stop behind the car ahead."), after which the stop-line stage of
+section 4.4 resumes. This trigger is observable, not oracle: it comes from the obstacle, not from
+the recorded drive.
+
+**MTR does not brake for it.** `outputs/doplan_scenes_edit/obstacle_compare.md`, 19 moments with
+the car present (3.0 to 12.0 s):
+
+| | MTR top-1 runs into the car | probability on modes that stop short of it (mean) | re-ranked top-1 runs into the car | recorded future runs into it |
+|---|---|---|---|---|
+| unedited scene (car drawn where it would be) | 12 of 19 | 0.14 | 13 of 19 | 14 of 19 |
+| edited scene (car in the encoder input) | 13 of 19 | 0.10 | 13 of 19 | 14 of 19 |
+
+From 3.5 to 9.0 s the probability on stopping modes is 0.00 in both runs: all five modes continue
+through the parked car at 5 to 7 m/s, and the scores move only by a few hundredths
+(`obstacle_modes.png`). The only moment where the guide finds a safe mode is 3.0 s, when the car
+is 34 m away and a short mode exists (re-ranked clearance 1.2 -> 16.9 m). The stop mass that
+exists at 11 to 12 s belongs to the light, not the car. In the toy simulator with the car replayed
+as a static box, the MTR top-1, the re-ranked top-1 and the recorded future collide in 0.40, 0.40
+and 0.55 of the executions; without the obstacle the same scene had none
+(`outputs/doplan_scenes_edit/toysim/toysim.md`).
+
+![Scene 7 with a parked car: MTR modes before and after the edit](outputs/doplan_scenes_edit/obstacle_modes.png)
+
+*Left: unedited scene with the obstacle's position outlined. Right: the edited scene. History
+black, recorded future dashed, MTR top-1 orange, other modes blue with their scores, the re-ranked
+top-1 green where it differs.*
+
+What this says about the design. The environment edit reaches the encoder and changes its output,
+but the pretrained forecaster offers no mode that stops behind a parked car in the lane, so the
+language side, which can only re-order the five modes, cannot act on an instruction it has
+correctly produced. Making a difference downstream of the obstacle therefore needs one of two
+additions, both behind the existing interfaces: a stop-short candidate (the top-1 path re-timed
+with a constant deceleration to stop 2 to 3 m before the obstacle), or a clearance term in the
+compatibility table so that a safe mode is preferred whenever MTR does offer one, as at 3.0 s.
+ADE against the recorded future is not a valid score for the edited scene, since the driver never
+saw the car; the clearance and collision columns are the measure.
+
 ## 5. Reproducing the pipeline
 
 ### 5.0 Prerequisites (Windows + WSL2)
@@ -507,7 +673,7 @@ Host-side Python, no Docker needed for the language part:
 
 ```bash
 python3 -m pip install -r scripts/requirements-doplan.txt
-PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests -q        # 102 tests
+PYTHONPATH=scripts python3 -m pytest scripts/doplan_lang/tests -q        # 144 tests
 ```
 
 Fetch the doPlan annotations and the six evaluation logs with their two city maps, then expose
@@ -644,6 +810,83 @@ Two things to know about train-split logs: their `log.location` column says `las
 mini logs carry the map name there), and the fetch script therefore checks `log.map_version`,
 which is what the devkit uses to open the map. The Las Vegas map is 524 MB (319 MB compressed);
 `Intensity.npy.npz` is not needed for conversion.
+
+### 5.9 Time-stepped guide for a scene
+
+After the scene run of section 5.8 (converted scenario, MTR predictions, `run_all` baseline):
+
+```bash
+# 1. timeline, stages, guide rows and the release CSV with the clip's rows replaced
+PYTHONPATH=scripts python3 -m doplan_lang.scene_guide build --scenarionet scenarionet_data/nuplan_scenes \
+    --nuplan nuplan_data --csv nuplan_data/doplan/release_annotationsV1.csv \
+    --scenes outputs/doplan_scenes/scenes.csv --scene scene7 \
+    --texts outputs/doplan_scenes/scenes/scene7/scene7_texts.csv \
+    --out outputs/doplan_scenes/scenes/scene7 --merged-csv outputs/doplan_scenes_guided/guide_scene7.csv
+# 2. the same models as the baseline run, then re-rank with the guide (no --exclude-log, so nothing retrains)
+cp outputs/doplan_scenes/word2vec.kv outputs/doplan_scenes/intent_clf.joblib outputs/doplan_scenes_guided/
+PYTHONPATH=scripts python3 -m doplan_lang.run_all --scenarionet scenarionet_data/nuplan_scenes --nuplan nuplan_data \
+    --csv outputs/doplan_scenes_guided/guide_scene7.csv --out outputs/doplan_scenes_guided --no-pt
+# 3. per-scene reports at the same horizon for both arms, the simulator, and the comparison
+PYTHONPATH=scripts python3 -m doplan_lang.scene_report --scenarionet scenarionet_data/nuplan_scenes --nuplan nuplan_data \
+    --csv outputs/doplan_scenes_guided/guide_scene7.csv --run outputs/doplan_scenes_guided \
+    --scenes outputs/doplan_scenes/scenes.csv --out outputs/doplan_scenes_guided/scenes --horizon-s 12
+PYTHONPATH=scripts python3 -m doplan_lang.scene_report --scenarionet scenarionet_data/nuplan_scenes --nuplan nuplan_data \
+    --csv nuplan_data/doplan/release_annotationsV1.csv --run outputs/doplan_scenes \
+    --scenes outputs/doplan_scenes/scenes.csv --out outputs/doplan_scenes_guided/baseline_h12 --horizon-s 12 --plot-every-s 100
+PYTHONPATH=scripts python3 -m doplan_lang.toysim --scenarionet scenarionet_data/nuplan_scenes \
+    --reranked outputs/doplan_scenes_guided/reranked.csv --out outputs/doplan_scenes_guided/toysim
+PYTHONPATH=scripts python3 -m doplan_lang.scene_guide compare \
+    --run "doPlan windows=outputs/doplan_scenes_guided/baseline_h12/scene7/scene7.csv" \
+    --run "time-stepped guide=outputs/doplan_scenes_guided/scenes/scene7/scene7.csv" \
+    --guide outputs/doplan_scenes/scenes/scene7/scene7_guide.json --out outputs/doplan_scenes_guided
+```
+
+`--texts` is a two-column CSV (`stage, instruction`) with the scene's landmark words; without it the
+defaults are "Take a right." / "Take a left." / "Keep going straight in this lane." / "Slow down and
+stop ahead." / "Go straight.". `build` prints the stage table with the trigger of every stage and
+the guide per 0.5 s, and writes `<scene>_timeline.csv` (what the ego sees at every step),
+`<scene>_guide.csv` (the doPlan-schema rows), `<scene>_guide.json` (stages, rows, settings) and
+`<scene>_guide.png`.
+
+### 5.10 Adding obstacles to a scene and re-running MTR on it
+
+```bash
+# 1. the edited database (obstacles in video time and ego-relative space; see scene7_obstacles.json)
+PYTHONPATH=scripts python3 -m doplan_lang.scene_edit build --scenarionet scenarionet_data/nuplan_scenes \
+    --nuplan nuplan_data --scenes outputs/doplan_scenes/scenes.csv --scene scene7 \
+    --obstacles outputs/doplan_scenes/scenes/scene7/scene7_obstacles.json --out scenarionet_data/nuplan_scenes_edit
+# 2. MTR on the edited database (new cache; about a minute for one scenario)
+docker compose run --rm -e SCENARIONET_DIR=/mnt/scenarionet/nuplan_scenes_edit mtr \
+    bash /opt/mtr-scripts/run_inference.sh debug_max_nb_scenarios=100000
+# 3. the guide from the edited timeline (the obstacle opens a stop_obstacle stage), then the chain
+PYTHONPATH=scripts python3 -m doplan_lang.scene_guide build --scenarionet scenarionet_data/nuplan_scenes_edit \
+    --nuplan nuplan_data --csv nuplan_data/doplan/release_annotationsV1.csv \
+    --scenes outputs/doplan_scenes/scenes.csv --scene scene7 --texts outputs/doplan_scenes/scenes/scene7/scene7_texts.csv \
+    --out outputs/doplan_scenes_edit --merged-csv outputs/doplan_scenes_edit/guide_scene7.csv
+cp outputs/doplan_scenes/word2vec.kv outputs/doplan_scenes/intent_clf.joblib outputs/doplan_scenes_edit/
+PYTHONPATH=scripts python3 -m doplan_lang.run_all --scenarionet scenarionet_data/nuplan_scenes_edit --nuplan nuplan_data \
+    --csv outputs/doplan_scenes_edit/guide_scene7.csv --out outputs/doplan_scenes_edit --no-pt
+head -1 outputs/doplan_scenes/scenes.csv > outputs/doplan_scenes_edit/scenes.csv   # only scenes that are in the database
+grep '^scene7,' outputs/doplan_scenes/scenes.csv >> outputs/doplan_scenes_edit/scenes.csv
+PYTHONPATH=scripts python3 -m doplan_lang.scene_report --scenarionet scenarionet_data/nuplan_scenes_edit --nuplan nuplan_data \
+    --csv outputs/doplan_scenes_edit/guide_scene7.csv --run outputs/doplan_scenes_edit \
+    --scenes outputs/doplan_scenes_edit/scenes.csv --out outputs/doplan_scenes_edit/scenes --horizon-s 12
+PYTHONPATH=scripts python3 -m doplan_lang.toysim --scenarionet scenarionet_data/nuplan_scenes_edit \
+    --reranked outputs/doplan_scenes_edit/reranked.csv --out outputs/doplan_scenes_edit/toysim
+# 4. before/after: MTR modes, clearance to the obstacle, stop mass, figure at chosen moments
+PYTHONPATH=scripts python3 -m doplan_lang.scene_edit compare \
+    --original-scenarionet scenarionet_data/nuplan_scenes --edited-scenarionet scenarionet_data/nuplan_scenes_edit \
+    --original outputs/doplan_scenes_guided/scenes/scene7/scene7.csv --edited outputs/doplan_scenes_edit/scenes/scene7/scene7.csv \
+    --guide outputs/doplan_scenes_edit/scene7_guide.json --obstacle obs_car --moments 3.5,5.0,6.5,8.0 --out outputs/doplan_scenes_edit
+```
+
+Obstacle fields: `id`, `kind` (`VEHICLE`, `PEDESTRIAN`; `TRAFFIC_CONE` is replayed by the simulator
+but UniTraj maps it to an unset type and drops it from the encoder input), `t_on` / `t_off` (scene
+seconds), `anchor_t` (when the placement is measured, default `t_on`), `ahead_m` along the ego's
+recorded path, `lateral_m` (+ left), `speed_mps` (0 parked, else it moves forward along the path),
+optional `length_m` / `width_m` / `height_m`. The ego's recorded track and the map are not changed,
+so ADE against the recorded future is not meaningful for an edited scene; use the clearance and
+collision columns of `obstacle_compare.md` and `toysim.md`.
 
 ## 6. Documentation, and what is not in the repository
 

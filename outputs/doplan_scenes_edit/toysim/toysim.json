@@ -1,0 +1,108 @@
+{
+  "n_rows": 109,
+  "n_pairs": 40,
+  "gated": {
+    "mtr_top1": {
+      "n": 37,
+      "completion_n": 37,
+      "completion": 0.5135135135135135,
+      "collision": 0.40540540540540543,
+      "offlane": 0.0,
+      "tracking_rms_m": 0.10542533366579249,
+      "lat_accel_p95": 2.2404543707141906
+    },
+    "reranked_top1": {
+      "n": 37,
+      "completion_n": 37,
+      "completion": 0.7567567567567568,
+      "collision": 0.40540540540540543,
+      "offlane": 0.0,
+      "tracking_rms_m": 0.185118765056344,
+      "lat_accel_p95": 2.3776566198621714
+    },
+    "recorded": {
+      "n": 28,
+      "completion_n": 28,
+      "completion": 0.39285714285714285,
+      "collision": 0.5357142857142857,
+      "offlane": 0.0,
+      "tracking_rms_m": 0.07309118791591415,
+      "lat_accel_p95": 2.3393244354385567
+    },
+    "diff_reranked_minus_mtr": {
+      "completion": {
+        "mean": 0.24324324324324326,
+        "lo": 0.1344594594594595,
+        "hi": 0.3783783783783784,
+        "n": 37,
+        "n_groups": 37
+      },
+      "collision": {
+        "mean": 0.0,
+        "lo": -0.08108108108108109,
+        "hi": 0.08108108108108109,
+        "n": 37,
+        "n_groups": 37
+      },
+      "offlane": {
+        "mean": 0.0,
+        "lo": 0.0,
+        "hi": 0.0,
+        "n": 37,
+        "n_groups": 37
+      }
+    }
+  },
+  "all": {
+    "mtr_top1": {
+      "n": 40,
+      "completion_n": 40,
+      "completion": 0.525,
+      "collision": 0.4,
+      "offlane": 0.0,
+      "tracking_rms_m": 0.10751682646052256,
+      "lat_accel_p95": 2.1699870044441942
+    },
+    "reranked_top1": {
+      "n": 40,
+      "completion_n": 40,
+      "completion": 0.75,
+      "collision": 0.4,
+      "offlane": 0.0,
+      "tracking_rms_m": 0.1812332504967827,
+      "lat_accel_p95": 2.2782752175745458
+    },
+    "recorded": {
+      "n": 29,
+      "completion_n": 29,
+      "completion": 0.41379310344827586,
+      "collision": 0.5517241379310345,
+      "offlane": 0.0,
+      "tracking_rms_m": 0.07178510711832484,
+      "lat_accel_p95": 2.3296198516201057
+    },
+    "diff_reranked_minus_mtr": {
+      "completion": {
+        "mean": 0.225,
+        "lo": 0.1,
+        "hi": 0.35,
+        "n": 40,
+        "n_groups": 40
+      },
+      "collision": {
+        "mean": 0.0,
+        "lo": -0.075,
+        "hi": 0.075,
+        "n": 40,
+        "n_groups": 40
+      },
+      "offlane": {
+        "mean": 0.0,
+        "lo": 0.0,
+        "hi": 0.0,
+        "n": 40,
+        "n_groups": 40
+      }
+    }
+  }
+}

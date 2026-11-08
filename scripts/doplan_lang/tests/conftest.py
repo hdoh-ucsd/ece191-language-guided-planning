@@ -75,3 +75,23 @@ def synthetic_map_features():
     f['C'] = _lane(_arc_xy((60.0, -13.5), 10.0, 90, 0), entries=['A2'], kind='LANE_SURFACE_UNSTRUCTURE')
     f['D'] = _lane(_arc_xy((60.0, 13.5), 10.0, -90, 0), entries=['A0'], kind='LANE_SURFACE_UNSTRUCTURE')
     return f
+
+
+def synthetic_scenario():
+    """A street lane S (x 0..60, y 0) ending in a connector K; the ego drives east at 6 m/s from x = 0, a car
+    20 m ahead at the same speed, a pedestrian standing at (30, 5)."""
+    n = 91
+    ts = np.round(np.arange(n) * 0.1, 1)
+    f = {'S': _lane(np.stack([np.linspace(0, 60, 61), np.zeros(61)], 1), exits=['K']),
+         'K': _lane(_arc_xy((60.0, -13.5), 13.5, 90, 0), entries=['S'], kind='LANE_SURFACE_UNSTRUCTURE')}
+
+    def track(kind, xy, v):
+        pos = np.zeros((n, 3)); pos[:, :2] = xy
+        return {'type': kind, 'state': {'position': pos, 'heading': np.zeros(n), 'velocity': np.tile(v, (n, 1)),
+                                        'valid': np.ones(n, bool), 'length': np.full((n, 1), 4.5),
+                                        'width': np.full((n, 1), 2.0)}}
+    ego_xy = np.stack([6 * ts, np.zeros(n)], 1)
+    tracks = {'ego': track('VEHICLE', ego_xy, (6.0, 0.0)),
+              'v1': track('VEHICLE', ego_xy + [20, 0], (6.0, 0.0)),
+              'p1': track('PEDESTRIAN', np.tile([30.0, 5.0], (n, 1)), (0.0, 0.0))}
+    return {'metadata': {'ts': ts, 'sdc_id': 'ego'}, 'tracks': tracks, 'map_features': f}

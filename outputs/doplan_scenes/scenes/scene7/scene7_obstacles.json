@@ -1,0 +1,3 @@
+[
+  {"id": "obs_car", "kind": "VEHICLE", "t_on": 3.0, "t_off": 18.0, "anchor_t": 4.0, "ahead_m": 30.0, "lateral_m": 0.0, "speed_mps": 0.0}
+]

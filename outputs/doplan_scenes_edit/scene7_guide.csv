@@ -1,0 +1,5 @@
+annotation_id,clip_id,start_frame,end_frame,window_duration_sec,passenger_instruction,referential_label,is_blank,annotator_id
+guide_scene7_01,2021.07.16.21.17.55_veh-26_03772_03842,7,31,4.800000000000001,Take a right at the stop sign.,Guide,false,scene_guide
+guide_scene7_02,2021.07.16.21.17.55_veh-26_03772_03842,32,63,6.2,Slow down and stop behind the car ahead.,Guide,false,scene_guide
+guide_scene7_03,2021.07.16.21.17.55_veh-26_03772_03842,64,86,4.4,Slow down and stop at the light ahead.,Guide,false,scene_guide
+guide_scene7_04,2021.07.16.21.17.55_veh-26_03772_03842,87,106,3.8000000000000003,Go straight when the light turns green.,Guide,false,scene_guide
