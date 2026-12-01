@@ -13,6 +13,8 @@
 #   l-mtr toy-nuscenes            the whole MTR path on Valeo4Cast's bundled nuScenes samples (no nuPlan data)
 #   l-mtr word2vec ...            train word2vec on the doPlan text
 #   l-mtr intent ...              the intent classifier and its cross-validation report
+#   l-mtr robustness ...          the language -> action robustness suite (messy instructions, held-out doPlan)
+#   l-mtr counterfactual ...      same scene, different instructions (guides, open-loop fallback, summary)
 #   l-mtr embedding ...           probe of the embedding space
 #   l-mtr rerank ...              the whole language chain on one database: align, gate, re-rank, evaluate
 #   l-mtr evaluate ...            metrics of one reranked.csv
@@ -20,6 +22,7 @@
 #   l-mtr scene-report ...        per-scene view of a run, moment by moment
 #   l-mtr scene-guide build|compare   the time-stepped guide of a scene; compare runs per moment
 #   l-mtr scene-edit build|compare    obstacles into a scene; MTR's modes before and after
+#   l-mtr closed-loop run|video      the ego drives its own forecasts: MTR re-predicts from the executed history; video of an arm
 #   l-mtr shell                   a shell in the mtr container
 #   l-mtr test [AREA|PATH ...]    the test suite (pytest), or an area: `l-mtr test scenes rerank`
 #
@@ -40,10 +43,11 @@ dock() { exec "$ROOT/docker/run-docker.sh" run "$@"; }
 cmd="${1:-help}"; shift || true
 
 case "$cmd" in
-  fetch|subset|word2vec|intent|embedding|rerank|evaluate|toysim) run "$cmd" "$@" ;;
+  fetch|subset|word2vec|intent|embedding|rerank|evaluate|toysim|robustness|counterfactual) run "$cmd" "$@" ;;
   scene-report) run scene_report "$@" ;;
   scene-guide)  run scene_guide "$@" ;;
   scene-edit)   run scene_edit "$@" ;;
+  closed-loop)  run closed_loop "$@" ;;
   convert)
     env_args=()
     for kv in "$@"; do

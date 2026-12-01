@@ -1,0 +1,6 @@
+loop,name,instruction,action,decisions,followed,offered,mtr_top1_followed
+open_loop,straight,Keep going straight in this lane.,straight,23,18,18,15
+open_loop,lane_left,Change to the left lane.,lane_left,23,5,5,3
+open_loop,stop,Slow down and stop.,stop,23,14,20,3
+open_loop,turn_left,Take a left.,turn_left,23,0,0,0
+open_loop,lane_left_messy,yo get over to the left lane real quick,lane_left,23,5,5,3

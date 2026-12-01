@@ -134,3 +134,12 @@ def test_recorded_future_of_scene7_is_clean():
     s = score_execution(ex, fut, agents, 40, g, now[:2], float(now[6]), hist, CFG, 5.176, 2.297)
     assert not s['collision'] and s['offlane_fraction'] == 0.0 and s['tracking_rms_m'] < 1.0
     assert completion_of(s['label'], s['final_speed_mps'], 'turn_right', CFG) == 1.0
+
+
+def test_speed_cap_bounds_the_target_speed():
+    plan = np.stack([np.arange(1, 61) * 0.8, np.zeros(60)], 1)                     # 8 m/s east
+    free = simulate(plan, (0.0, 0.0), 0.0, 8.0, CFG)
+    capped = simulate(plan, (0.0, 0.0), 0.0, 8.0, CFG, speed_cap=lambda xy, psi, i: 3.0)
+    assert free['speed'][-1] > 7.0 and abs(capped['speed'][-1] - 3.0) < 0.05
+    assert capped['xy'][-1, 0] < free['xy'][-1, 0]
+    assert np.all(np.abs(capped['accel']) <= CFG.sim_max_accel + 1e-9)

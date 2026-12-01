@@ -69,10 +69,11 @@ def plan_speeds(plan_xy: np.ndarray, start_xy, dt: float) -> np.ndarray:
     return np.maximum(np.linalg.norm(np.diff(pts, axis=0), axis=1) / dt, 0.0)
 
 
-def simulate(plan_xy, start_xy, start_heading: float, start_speed: float, cfg: Config) -> dict:
+def simulate(plan_xy, start_xy, start_heading: float, start_speed: float, cfg: Config, speed_cap=None) -> dict:
     """Pure pursuit on `plan_xy` [n, 2] with a kinematic bicycle at the vehicle centre (spec 4.6).
     Returns xy [n, 2], heading [n], speed [n], kappa [n], accel [n] after each of the n steps. Plan points
-    behind the ego are never targeted, so a reversing tail is not tracked; with no point ahead the ego brakes."""
+    behind the ego are never targeted, so a reversing tail is not tracked; with no point ahead the ego brakes.
+    `speed_cap(xy, heading, i) -> float`, when given, bounds the target speed of step i (closed-loop guard)."""
     plan = np.asarray(plan_xy, dtype=np.float64)
     n = len(plan)
     speeds = plan_speeds(plan, start_xy, cfg.sim_dt)
@@ -99,6 +100,8 @@ def simulate(plan_xy, start_xy, start_heading: float, start_speed: float, cfg: C
             alpha = math.atan2(rel[j, 1], rel[j, 0]) - psi
             kappa = float(np.clip(2.0 * math.sin(alpha) / max(dist[j], 0.5), -cfg.sim_max_curvature, cfg.sim_max_curvature))
             v_target = float(speeds[min(i, n - 1)])
+        if speed_cap is not None:
+            v_target = min(v_target, max(0.0, float(speed_cap((x, y), psi, i))))
         a = float(np.clip(cfg.sim_speed_gain * (v_target - v) / cfg.sim_dt, -cfg.sim_max_accel, cfg.sim_max_accel))
         v = max(0.0, v + a * cfg.sim_dt)
         psi += v * kappa * cfg.sim_dt

@@ -1,0 +1,29 @@
+{
+ "scene": "scene7",
+ "clip_id": "2021.07.16.21.17.55_veh-26_03772_03842",
+ "scenario_id": "3e1942159626505c",
+ "scenario_start_log_s": 1.599209,
+ "scene_offset_s": 1.999107,
+ "config": {
+  "standstill_mps": 1.0,
+  "turn_window_s": 2.0,
+  "turn_deg": 10.0,
+  "stop_trigger_m": 35.0,
+  "min_stage_s": 0.5,
+  "braking_frac": 0.99,
+  "lead_lat_m": 1.8,
+  "lead_max_m": 80.0,
+  "frame_s": 0.2
+ },
+ "stages": [
+  {
+   "kind": "cf",
+   "t_on": -100.0,
+   "t_off": 100.0,
+   "trigger": "counterfactual"
+  }
+ ],
+ "texts": {
+  "cf": "Take a left."
+ }
+}

@@ -79,6 +79,7 @@ flags.
 | `l-mtr toy-nuscenes` | the MTR path on the bundled nuScenes samples | `l-mtr scene-edit build\|compare` | obstacles into a scene; MTR's modes before and after |
 | `l-mtr word2vec`, `intent`, `embedding` | word2vec, the intent classifier, the embedding probe | `l-mtr subset` | a small database cut out of a larger one |
 | `l-mtr shell` | a shell in the mtr container | `l-mtr test [AREA]` | the test suite, or one area (`l-mtr test scenes`) |
+| `l-mtr closed-loop run\|video` | the ego drives its own forecasts: MTR re-predicts from the executed history; video of an arm | | |
 
 ```bash
 ./l-mtr fetch --dest data/nuplan --log 2021.08.24.13.12.55_veh-45_00386_00472 --city us-pa-pittsburgh-hazelwood
@@ -107,6 +108,7 @@ The command line names the database, the run and the scene; every threshold and 
 | `--obstacles FILE` | `scene-edit build`: the JSON list of obstacles |
 | `--horizon-s`, `--tol-s`, `--plot-every-s` | `scene-report`: how long after the scene start, the match tolerance, the plot spacing |
 | `--max-pairs N`, `--seed` | `toysim`: a random sample of pairs |
+| `--guide FILE`, `--obstacle ID`, `--arm loop\|guard`, `--period-s`, `--horizon-s`, `--predictor server\|container`, `--open-loop FILE` | `closed-loop run`: the scene's `<scene>_guide.json`, the obstacle the gaps refer to, the arms, the decision period, the last decision, one container with the model loaded once or one `l-mtr mtr` run per decision, the open-loop `obstacle_compare.csv` as the reference column |
 
 The container commands take their knobs as `VAR=value` words (`l-mtr convert`) or trailing Hydra
 arguments (`l-mtr mtr`, which caps a run at `debug_max_nb_scenarios=2` unless told otherwise):
@@ -209,7 +211,7 @@ Three ideas carry the re-ranking:
 | Module | Where | What it does |
 |---|---|---|
 | CUDA / PyTorch base image | `docker/Dockerfile` (target `gpu`) | CUDA 12.8.1 + PyTorch 2.7.1 built for Blackwell (`sm_120`). `src/mtr/gpu_smoke.py` proves GPU access. |
-| MTR image | `docker/Dockerfile` (target `mtr`), `src/mtr/` | Valeo4Cast at a pinned commit with its KNN and attention CUDA extensions compiled for PyTorch 2.7; `patch_valeo4cast.py` adds the nuPlan map types; `run_inference.sh`, `inspect_io.py`, `check_checkpoint.py`, `check_ops.py`, `plot_prediction.py` run the model, verify the checkpoint and the ops, report every tensor, plot forecasts. |
+| MTR image | `docker/Dockerfile` (target `mtr`), `src/mtr/` | Valeo4Cast at a pinned commit with its KNN and attention CUDA extensions compiled for PyTorch 2.7; `patch_valeo4cast.py` adds the nuPlan map types; `run_inference.sh`, `inspect_io.py`, `check_checkpoint.py`, `check_ops.py`, `plot_prediction.py` run the model, verify the checkpoint and the ops, report every tensor, plot forecasts; `closed_loop_server.py` keeps the model loaded in one container and answers prediction requests through the shared mount (the closed loop). |
 | nuPlan converter image | `docker/Dockerfile.nuplan`, `src/ingest/` | nuplan-devkit (Python 3.9) plus the ScenarioNet converter, patched (`patch_convert.py`) to work with one city map, short logs and chosen tokens; `convert.sh` runs it. |
 | Data fetcher | `src/ingest/fetch.py` | Pulls single logs and maps out of the official nuPlan archives with HTTP range requests. |
 | Core | `src/core/` | `paths.py`: the data and output roots; `config.py`: every tunable number and name. |
@@ -217,9 +219,9 @@ Three ideas carry the re-ranking:
 | Scenario | `src/scenario/` | `align.py`: doPlan windows, nuPlan logs and MTR predictions on one clock; `lanes.py`: the lane graph of a scenario. |
 | Re-ranking | `src/rerank/` | `geometry.py`, `fusion.py`, `evaluate.py`, `pipeline.py`: features, gate and fusion, metrics, the chain. |
 | Scenes | `src/scenes/` | `report.py`, `changed.py`, `guide.py`, `edit.py`: per-scene reports, the time-stepped guide, obstacles. |
-| Simulator | `src/sim/toysim.py` | Executes a selected trajectory among the replayed agents and scores it. |
+| Simulator | `src/sim/` | `toysim.py` executes a selected trajectory among the replayed agents and scores it; `closed_loop.py` lets the ego drive its own forecasts, MTR re-predicting from the executed history; `closed_loop_video.py` renders an arm. |
 | Commands | `src/commands/` | One module per `l-mtr` command (argparse), `options.py` for the shared flags. |
-| Tests | `tests/` | 144 pytest tests mirroring `src/` ([tests/README.md](tests/README.md)). |
+| Tests | `tests/` | 153 pytest tests mirroring `src/` ([tests/README.md](tests/README.md)). |
 
 The host-side packages, in pipeline order:
 
@@ -239,7 +241,9 @@ The host-side packages, in pipeline order:
 | `scenes/changed.py` | Original (MTR top-1) against re-ranked top-1 path at every moment where it changed, on the recorded drive and the lane geometry. |
 | `scenes/guide.py` | Time-stepped guide: what the ego sees per step, stages of the drive, one instruction per stage as doPlan rows. |
 | `scenes/edit.py` | Obstacles at a chosen time and place into a scenario; the edited database; MTR's modes before and after. |
-| `sim/toysim.py` | Toy simulator: pure-pursuit tracker on a kinematic bicycle executes a selected 6 s trajectory among agents replayed from the log; scores completion, collision, off-lane, comfort and tracking error. |
+| `sim/toysim.py` | Toy simulator: pure-pursuit tracker on a kinematic bicycle executes a selected 6 s trajectory among agents replayed from the log; scores completion, collision, off-lane, comfort and tracking error; an optional speed cap bounds its target speed. |
+| `sim/closed_loop.py` | Closed loop: every 0.5 s the simulator executes the mode the guide picks, the executed states replace the ego's history, MTR predicts again (persistent predictor in the mtr container, or one run per decision); the `guard` arm's safety speed cap; per-decision table, summary, figure. |
+| `sim/closed_loop_video.py` | Video of one arm: the environment replayed, the ego at its executed pose, the modes at the latest decision, scores before and after the language term, speed and stop mass, the guide's stages. |
 | `core/config.py`, `core/paths.py` | Every tunable number and name; the data and output roots. |
 
 ### Hardware and environment
@@ -638,6 +642,79 @@ compatibility table so that a safe mode is preferred whenever MTR does offer one
 ADE against the recorded future is not a valid score for the edited scene, since the driver never
 saw the car; the clearance and collision columns are the measure.
 
+### Closing the loop: the ego drives its own forecasts (run of 2026-11-09)
+
+Every prediction above was made from the recorded history, in which the driver never braked for the
+added car, and a forecaster that conditions on history never offered a braking mode. This run
+closes the loop: every 0.5 s the toy simulator executes the mode the guide picks, the executed
+states replace the ego's history in the scenario, and MTR predicts again from that database. Code:
+`src/sim/closed_loop.py` (`l-mtr closed-loop`); design note
+`docs/superpowers/specs/2026-11-09-closed-loop-reprediction-design.md`; outputs
+`outputs/closed_loop_scene7/` (per-decision tables, `summary.md`, the figure) and the videos
+`outputs/videos/scene7_closed_loop_loop.mp4`, `scene7_closed_loop_guard.mp4`.
+
+Two arms on the edited Scene 7 (the parked car 30 m ahead from 3.0 s), the same guide, 25
+decisions from the scene start to 12 s:
+
+- `loop`: the chosen mode as it is (fused argmax when the gate is open, else MTR's top-1).
+- `guard`: the same under a safety speed cap in the simulator that stops the ego 3 m behind a
+  stopped object in its path (2 m/s^2). The cap is a layer of the simulator, not of the planner: it
+  asks whether MTR and the guide follow a braking history, not whether they start one.
+
+A persistent predictor made this affordable. `src/mtr/closed_loop_server.py` runs inside one mtr
+container, loads the model once (5 s) and answers each request in 0.4 to 0.9 s through files on the
+shared mount, using UniTraj's own preprocessing and the model's `predict_step`; its predictions
+match the batch pipeline's to 3 cm. A full `l-mtr mtr` run of the same one-scenario database takes
+about 280 s, nearly all of it start-up.
+
+| | open loop (2026-11-07, recorded history) | `loop` | `guard` |
+|---|---|---|---|
+| what the ego does | the recorded driver, who never saw the car, passes its spot at 6.0 m/s | hits the car at 10.7 s at 1.8 m/s | comes to rest at 10.3 s, 3.0 m behind the car |
+| MTR stop mass with the car present and the ego moving (mean) | 0.10 | 0.15 | 0.17 |
+| first decision with stop mass over 0.5 | 11.0 s (the light; the car's spot is behind) | 10.5 s, 0.3 m from the car | 9.0 s, 0.5 s after the braking began |
+| decisions where the guide changed the top-1 | 7 of 19 | 13 of 22 | 11 of 25 |
+| decisions whose chosen mode stops (last 0.5 s below 1 m/s) | 10 of 19 | 15 of 22 | 17 of 25 |
+| decisions whose MTR top-1 stops | 3 of 19 | 2 of 22 | 6 of 25 |
+
+**MTR follows a braking history but does not start one.** In the `guard` arm the cap begins to
+bind at 8.5 s (gap 6.3 m, 3.7 m/s). At the next decision, 9.0 s, with 0.5 s of braking in the
+history (2.8 m/s), the probability MTR puts on modes that stop short of the car jumps from 0.01 to
+0.60, then 0.86 at 9.5 s and 0.99 at 10.0 s, and MTR's own top-1 is a stopping mode with 4 to 5 m of
+clearance from 9.0 s on; the guide confirms it (fused 0.69, then 1.00). Without that history, in the
+`loop` arm, the stop mass stays at or below 0.24 until the car is 1.3 m away (10.0 s: 0.41; 10.5 s:
+0.91 with the ego still at 1.9 m/s), and the ego hits the car at 10.7 s.
+
+**What the guide's picks did in the pure loop.** From 3.0 s "slow down and stop behind the car
+ahead" is active and the gate is open at 20 of 22 decisions; the guide moves the top-1 at 13 of
+them, always to a mode whose last 0.5 s is below 1 m/s. But those modes brake late: they roll on at
+about 4 m/s and stop at the end of the 6 s horizon, and from 6.5 s their stopping point is inside or
+beyond the car (chosen clearance -2.1 m at 7.0 s, -0.9 m at 8.0 s). Executing the first 0.5 s of
+each, the ego slows from 4.1 m/s at 7.5 s to 1.8 m/s at the impact, so the language cuts the impact
+speed from the driver's 6.0 m/s by two thirds but does not avoid it. The label-based compatibility
+has no clearance term; that is the first item of Next steps.
+
+**After the stop.** From 10.5 to 11.5 s the ego stands 3.0 m behind the car and MTR predicts
+staying put (stop mass 0.96 to 0.99). At 12.0 s, after 1.7 s at rest, it does not: the top-1 (0.64)
+creeps 2.8 m and three modes at 0.12 each drive through the parked car (clearance -1.1 to -2.2 m).
+The stationary car in the encoder input does not change what the model expects of a car that has
+stopped for a while: it expects it to go.
+
+![Scene 7: closed-loop re-prediction with the obstacle](outputs/closed_loop_scene7/closed_loop.png)
+
+*Top: ego speed per arm against the recorded drive, with the guide's stages. Middle: gap from the
+ego's front to the car's rear. Bottom: MTR's probability on modes that stop short of the car; the
+dashed grey line is the open-loop run from the recorded history.*
+
+The videos show the environment replayed with the ego at its executed pose and trail, the five
+modes at the latest decision (MTR top-1 blue, the chosen mode crimson), the scores before and after
+the language term, the ego's speed and MTR's stop mass so far, and the guide's stages.
+
+Caveats. The guard is the braking initiator in the arm where braking happens; the `loop` arm shows
+that the frozen model does not initiate it. The guide's stage times still come from the recorded
+drive except the obstacle trigger, the replayed agents do not react, decisions sit on MTR's 5-step
+grid, and the tracker follows each mode's first 0.5 s, so the executed speed carries the modes'
+early waypoint spacing (the sawtooth in the speed trace).
+
 ## Reproducing the pipeline
 
 Setup first ([Setup](#setup)): the three images, the weights in `data/weights/`, `requirements.txt`
@@ -852,10 +929,28 @@ The ego's recorded track and the map are not changed, so ADE against the recorde
 meaningful for an edited scene; use the clearance and collision columns of `obstacle_compare.md`
 and `toysim.md`.
 
+### Closing the loop: the ego drives its own forecasts
+
+```bash
+# both arms on the edited scene, 25 decisions every 0.5 s from the scene start to 12 s; the persistent predictor
+# (src/mtr/closed_loop_server.py) starts in one mtr container, loads the model once and answers each decision in
+# about half a second; the open-loop comparison table gives the reference column
+./l-mtr closed-loop run --scenarionet data/scenarionet/nuplan_scenes_edit \
+    --guide outputs/doplan_scenes_edit/scene7_guide.json --obstacle obs_car --arm loop --arm guard \
+    --open-loop outputs/doplan_scenes_edit/obstacle_compare.csv --out outputs/closed_loop_scene7
+# one video per arm
+./l-mtr closed-loop video --scenarionet data/scenarionet/nuplan_scenes_edit --run outputs/closed_loop_scene7 \
+    --arm guard --guide outputs/doplan_scenes_edit/scene7_guide.json --out outputs/videos/scene7_closed_loop_guard.mp4
+```
+
+The run leaves the last decision's database in `data/scenarionet/closed_loop_<arm>/` and the predictor's
+request directory and log in `data/scenarionet/closed_loop_server/`; both are scratch. `--predictor container`
+runs `l-mtr mtr` once per decision instead (about 280 s each).
+
 ## Tests
 
 ```bash
-./l-mtr test                        # every area (144 tests, about 20 s)
+./l-mtr test                        # every area (153 tests, about 20 s)
 ./l-mtr test scenes rerank          # areas: a directory's name under tests/
 ./l-mtr test tests/scenario/test_align.py -k window
 python3 -m pytest -q                # the same without the dispatcher (pyproject.toml puts src/ on the path)
@@ -876,12 +971,12 @@ ece191-language-guided-planning/
 ├── src/                         packages, in pipeline order
 │   ├── core/                    paths.py: data and output roots; config.py: every tunable number
 │   ├── ingest/                  fetch.py, subset.py (host); convert.sh, patch_convert.py, requirements.txt (converter image)
-│   ├── mtr/                     what the mtr image runs: inference, inspection, checks, source patches, version pins
+│   ├── mtr/                     what the mtr image runs: inference, inspection, checks, source patches, version pins, the persistent predictor
 │   ├── language/                text, word2vec, intent classifier, embedding probe
 │   ├── scenario/                lanes.py: lane graph and map drawing; align.py: the common clock
 │   ├── rerank/                  geometry, fusion (gate + log-linear), evaluate, pipeline (the chain)
 │   ├── scenes/                  report, changed (path figures), guide (time-stepped), edit (obstacles)
-│   ├── sim/                     toysim.py
+│   ├── sim/                     toysim.py, closed_loop.py (the ego drives its own forecasts), closed_loop_video.py
 │   └── commands/                the l-mtr commands and their shared options
 ├── tests/                       pytest, one folder per package; README.md: what is checked
 ├── experiments/scenes/          scenes.csv; <scene>/texts.csv, <scene>/obstacles.json
@@ -889,7 +984,7 @@ ece191-language-guided-planning/
 ├── docs/superpowers/            design notes (specs/) and implementation plans (plans/), dated
 ├── requirements.txt, pyproject.toml   host packages; pytest paths
 ├── data/                        not version-controlled: weights/, nuplan/, scenarionet/<database>/
-└── outputs/                     runs: <run>/ (models, pairs, reranked tables, metrics, plots, scenes/, toysim/); logs/; toy/
+└── outputs/                     runs: <run>/ (models, pairs, reranked tables, metrics, plots, scenes/, toysim/); closed_loop_<scene>/; videos/; logs/; toy/
 ```
 
 Documents in this repository:
@@ -913,13 +1008,22 @@ Documents in this repository:
 - `docs/superpowers/specs/2026-11-07-time-stepped-guide-design.md` and
   `2026-11-07-scene-edit-obstacles-design.md`: the time-stepped guide and the obstacle editing, each
   with its outcome; `2026-11-07-repository-layout-design.md`: this layout and the mapping from the old one.
+- `docs/superpowers/specs/2026-11-09-closed-loop-reprediction-design.md`: the closed loop (the ego drives
+  its own forecasts), the persistent predictor, the two arms, with its outcome; `outputs/closed_loop_scene7/summary.md`
+  and the videos `outputs/videos/scene7_closed_loop_{loop,guard}.mp4` are its results.
 - `outputs/toy/*_io_report.txt`: every tensor MTR reads and writes, with shapes, on the toy logs.
 
 ## Known issues
 
-- **MTR does not brake for a parked car in its lane.** The obstacle reaches the encoder and changes
-  the output, but no mode stops behind it (stop mass 0.00 from 3.5 to 9.0 s on Scene 7). Re-ranking
-  can only re-order the five modes; see Next steps.
+- **MTR does not start braking for a parked car in its lane.** The obstacle reaches the encoder and
+  changes the output, but from the recorded history no mode stops behind it (stop mass 0.00 from 3.5
+  to 9.0 s on Scene 7), and in the closed loop the ego that drives MTR's own forecasts hits the car
+  (10.7 s, 1.8 m/s). MTR does follow a braking history within one decision (run of 2026-11-09), and
+  after 1.7 s at rest it predicts moving off through the car. Re-ranking can only re-order the five
+  modes; see Next steps.
+- **The guide's stopping modes brake too late.** The lane-label compatibility marks a mode as a stop
+  when its last 0.5 s is slow, whatever happens before; in the closed loop the guide picks modes that
+  roll on at 4 m/s and stop inside or beyond the car. A clearance term is the fix (Next steps).
 - **The guide's stage boundaries come from the recorded drive** (oracle timing), except the
   stopped-lead-vehicle trigger, which comes from the scene itself. The simulator's agents do not
   react, so a collision after the ego leaves the recorded path is pessimistic.
@@ -946,9 +1050,13 @@ Documents in this repository:
 
 ## Next steps
 
-- A **stop-short candidate**: the top-1 path re-timed with a constant deceleration to stop 2 to 3 m
-  before an obstacle, so that the guide's correctly timed stop instruction has a safe mode to pick;
-  or a **clearance term** in the compatibility table, so a safe mode wins whenever MTR offers one.
+- A **clearance term** in the compatibility table, so that a mode that stops inside the obstacle is
+  not a "stop" and a safe mode wins whenever MTR offers one (the closed loop shows the guide picking
+  late-braking modes); or a **stop-short candidate**: the top-1 path re-timed with a constant
+  deceleration to stop 2 to 3 m before an obstacle.
+- **Closed-loop runs on more scenes and with reactive agents.** The persistent predictor makes a
+  decision cost half a second, so the loop can run on every scene of `scenes.csv` and with simple
+  reactive agents in the simulator.
 - **Automatic triggers** for the guide beyond the stopped lead vehicle: traffic-light state where the
   log has it, the stop line without the recorded standstill.
 - **A collision check on the candidate modes** before fusion (the sharper right turn through the

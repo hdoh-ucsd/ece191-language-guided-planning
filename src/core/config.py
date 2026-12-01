@@ -73,3 +73,7 @@ class Config:
     sim_ego_length: float = 5.176
     sim_ego_width: float = 2.297
     offlane_m: float = 2.0              # a step outside every lane polygon AND farther than this from every centreline is off-lane
+    # closed-loop safety speed cap (closed-loop spec section 4)
+    guard_corridor_m: float = 1.8       # a stopped object this close to the ego's heading line is in its path
+    guard_decel: float = 2.0            # m/s^2 the cap assumes for the stop (a comfortable brake, so the history shows it)
+    guard_stop_m: float = 3.0           # gap (box to box) at which the ego stops

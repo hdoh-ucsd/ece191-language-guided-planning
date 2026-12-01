@@ -1,0 +1,73 @@
+{
+  "suite": {
+    "n": 154,
+    "by_category": {
+      "rules": {
+        "clean": 1.0,
+        "filler": 1.0,
+        "typo_asr": 0.5,
+        "synonym": 0.8333333333333334,
+        "indirect": 0.3888888888888889,
+        "negation": 0.3333333333333333,
+        "multi_clause": 1.0,
+        "landmark": 0.9444444444444444,
+        "no_action": 1.0,
+        "all": 0.7662337662337663
+      },
+      "word2vec": {
+        "clean": 1.0,
+        "filler": 1.0,
+        "typo_asr": 0.7777777777777778,
+        "synonym": 0.8888888888888888,
+        "indirect": 0.5555555555555556,
+        "negation": 0.3333333333333333,
+        "multi_clause": 1.0,
+        "landmark": 0.8888888888888888,
+        "no_action": 0.5,
+        "all": 0.7857142857142857
+      }
+    },
+    "by_gold": {
+      "rules": {
+        "turn_left": 0.7916666666666666,
+        "turn_right": 0.7916666666666666,
+        "lane_left": 0.75,
+        "lane_right": 0.75,
+        "stop": 0.75,
+        "straight": 0.6666666666666666,
+        "other": 1.0,
+        "all": 0.7662337662337663
+      },
+      "word2vec": {
+        "turn_left": 0.7916666666666666,
+        "turn_right": 0.7916666666666666,
+        "lane_left": 0.8333333333333334,
+        "lane_right": 0.75,
+        "stop": 0.9166666666666666,
+        "straight": 0.75,
+        "other": 0.5,
+        "all": 0.7857142857142857
+      }
+    }
+  },
+  "doplan": {
+    "n": 90,
+    "n_unique_text": 89,
+    "by_city": {
+      "rules": {
+        "pittsburgh": 0.9166666666666666,
+        "singapore": 0.9230769230769231,
+        "all": 0.9222222222222223
+      },
+      "word2vec": {
+        "pittsburgh": 0.9166666666666666,
+        "singapore": 0.9358974358974359,
+        "all": 0.9333333333333333
+      }
+    },
+    "unique_text_accuracy": {
+      "rules": 0.9213483146067416,
+      "word2vec": 0.9325842696629213
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "scene": "scene7",
+  "scenario_id": "3e1942159626505c",
+  "obstacle": null,
+  "period_s": 0.5,
+  "horizon_s": 12.0,
+  "t0": 20,
+  "predictor": "server",
+  "model_load_s": 8.001847267150879,
+  "arms": {
+    "loop": {
+      "decisions": 25,
+      "collision": false,
+      "collision_t_rel_s": null,
+      "final_speed_mps": 5.587139182217779,
+      "stopped": false,
+      "final_gap_m": null,
+      "min_gap_m": null,
+      "first_stop_mass_over_half_t_rel_s": null,
+      "mean_stop_mass_moving_with_obstacle": null,
+      "max_stop_mass": 0.38346016825120743,
+      "decisions_changed_by_guide": 1,
+      "decisions_chosen_stops": 1,
+      "decisions_mtr_top1_stops": 0,
+      "last_t_rel_s": 12.5,
+      "seconds_per_prediction": 0.5515213394165039,
+      "wall_s": 15.493664026260376
+    }
+  },
+  "open_loop": null
+}

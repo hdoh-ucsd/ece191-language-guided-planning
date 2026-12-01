@@ -1,0 +1,309 @@
+case_id,text,gold,category,base_id,interpreter,clause,pred,p_pred,correct
+turn_left_1_clean,Turn left at the next intersection.,turn_left,clean,turn_left_1,rules,turn left at the next intersection,turn_left,1.0,True
+turn_left_1_filler,uh so yeah can you like turn left up here at the intersection,turn_left,filler,turn_left_1,rules,uh so yeah can you like turn left up here at the intersection,turn_left,1.0,True
+turn_left_1_typo_asr,tern left at the next intersecshun,turn_left,typo_asr,turn_left_1,rules,tern left at the next intersecshun,turn_left,1.0,True
+turn_left_1_synonym,Hang a left at the next intersection.,turn_left,synonym,turn_left_1,rules,hang a left at the next intersection,turn_left,1.0,True
+turn_left_1_indirect,My friend's place is down the street on the left side after this intersection.,turn_left,indirect,turn_left_1,rules,my friend's place is down the street on the left side,turn_left,1.0,True
+turn_left_1_negation,"Don't go straight here, turn left.",turn_left,negation,turn_left_1,rules,don't go straight here,straight,1.0,False
+turn_left_1_multi_clause,Turn left at the intersection and then pull over by the cafe.,turn_left,multi_clause,turn_left_1,rules,turn left at the intersection,turn_left,1.0,True
+turn_left_1_landmark,Turn left right after the gas station.,turn_left,landmark,turn_left_1,rules,turn left right,other,1.0,False
+turn_left_2_clean,Make a left at the light.,turn_left,clean,turn_left_2,rules,make a left at the light,turn_left,1.0,True
+turn_left_2_filler,okay um just make a left at the light please,turn_left,filler,turn_left_2,rules,okay um just make a left at the light please,turn_left,1.0,True
+turn_left_2_typo_asr,make a lef at the lite,turn_left,typo_asr,turn_left_2,rules,make a lef at the lite,other,1.0,False
+turn_left_2_synonym,Take the next left at the signal.,turn_left,synonym,turn_left_2,rules,take the next left at the signal,turn_left,1.0,True
+turn_left_2_indirect,The entrance to the parking garage is to our left at the light.,turn_left,indirect,turn_left_2,rules,the entrance to the parking garage is to our left at the light,turn_left,1.0,True
+turn_left_2_negation,"Not right, left at the light.",turn_left,negation,turn_left_2,rules,not right,turn_right,1.0,False
+turn_left_2_multi_clause,"Make a left at the light, then go straight for two blocks.",turn_left,multi_clause,turn_left_2,rules,make a left at the light,turn_left,1.0,True
+turn_left_2_landmark,Make a left where the red truck is parked.,turn_left,landmark,turn_left_2,rules,make a left where the red truck is parked,turn_left,1.0,True
+turn_left_3_clean,Take a left turn here.,turn_left,clean,turn_left_3,rules,take a left turn here,turn_left,1.0,True
+turn_left_3_filler,hey could you maybe take a left turn here,turn_left,filler,turn_left_3,rules,hey could you maybe take a left turn here,turn_left,1.0,True
+turn_left_3_typo_asr,take a left tern hear,turn_left,typo_asr,turn_left_3,rules,take a left tern hear,turn_left,1.0,True
+turn_left_3_synonym,Go left here.,turn_left,synonym,turn_left_3,rules,go left here,turn_left,1.0,True
+turn_left_3_indirect,"We need to head west, and that's this street on the left.",turn_left,indirect,turn_left_3,rules,and that's this street on the left,turn_left,1.0,True
+turn_left_3_negation,"Don't turn right, take the left.",turn_left,negation,turn_left_3,rules,don't turn right,turn_right,1.0,False
+turn_left_3_multi_clause,Take a left here and then stop at the second house.,turn_left,multi_clause,turn_left_3,rules,take a left here,turn_left,1.0,True
+turn_left_3_landmark,Take a left at the street with the church on the corner.,turn_left,landmark,turn_left_3,rules,take a left at the street with the church on the corner,turn_left,1.0,True
+turn_right_1_clean,Turn right at the next intersection.,turn_right,clean,turn_right_1,rules,turn right at the next intersection,turn_right,1.0,True
+turn_right_1_filler,uh yeah so turn right at the next intersection i think,turn_right,filler,turn_right_1,rules,uh yeah so turn right at the next intersection i think,turn_right,1.0,True
+turn_right_1_typo_asr,turn write at the next intersection,turn_right,typo_asr,turn_right_1,rules,turn write at the next intersection,other,1.0,False
+turn_right_1_synonym,Hang a right at the next intersection.,turn_right,synonym,turn_right_1,rules,hang a right at the next intersection,turn_right,1.0,True
+turn_right_1_indirect,The hospital is on the street to our right at the next corner.,turn_right,indirect,turn_right_1,rules,the hospital is on the street to our right at the next corner,turn_right,1.0,True
+turn_right_1_negation,"Don't turn left, turn right at the intersection.",turn_right,negation,turn_right_1,rules,don't turn left,turn_left,1.0,False
+turn_right_1_multi_clause,"Turn right at the intersection, then merge into the left lane.",turn_right,multi_clause,turn_right_1,rules,turn right at the intersection,turn_right,1.0,True
+turn_right_1_landmark,Turn right just past the Starbucks.,turn_right,landmark,turn_right_1,rules,turn right just past the starbucks,turn_right,1.0,True
+turn_right_2_clean,Make a right at the stop sign.,turn_right,clean,turn_right_2,rules,make a right at the stop sign,turn_right,1.0,True
+turn_right_2_filler,okay so like make a right at the stop sign ok,turn_right,filler,turn_right_2,rules,okay so like make a right at the stop sign ok,turn_right,1.0,True
+turn_right_2_typo_asr,make a rite at the stop sign,turn_right,typo_asr,turn_right_2,rules,make a rite at the stop sign,other,1.0,False
+turn_right_2_synonym,Take a right at the stop sign.,turn_right,synonym,turn_right_2,rules,take a right at the stop sign,turn_right,1.0,True
+turn_right_2_indirect,My office is down the road that goes right from the stop sign.,turn_right,indirect,turn_right_2,rules,my office is down the road that goes right from the stop sign,turn_right,1.0,True
+turn_right_2_negation,"Not straight, make a right at the stop sign.",turn_right,negation,turn_right_2,rules,not straight,straight,1.0,False
+turn_right_2_multi_clause,Make a right at the stop sign and then keep going straight.,turn_right,multi_clause,turn_right_2,rules,make a right at the stop sign,turn_right,1.0,True
+turn_right_2_landmark,Make a right at the stop sign by the yellow house.,turn_right,landmark,turn_right_2,rules,make a right at the stop sign by the yellow house,turn_right,1.0,True
+turn_right_3_clean,Take a right turn here.,turn_right,clean,turn_right_3,rules,take a right turn here,turn_right,1.0,True
+turn_right_3_filler,umm take a right turn here i guess,turn_right,filler,turn_right_3,rules,umm take a right turn here i guess,turn_right,1.0,True
+turn_right_3_typo_asr,take a right turnn heer,turn_right,typo_asr,turn_right_3,rules,take a right turnn heer,turn_right,1.0,True
+turn_right_3_synonym,Go right here.,turn_right,synonym,turn_right_3,rules,go right here,turn_right,1.0,True
+turn_right_3_indirect,"The hotel is that way, on the right side street here.",turn_right,indirect,turn_right_3,rules,on the right side street here,turn_right,1.0,True
+turn_right_3_negation,"Don't go left, take a right turn here.",turn_right,negation,turn_right_3,rules,don't go left,turn_left,1.0,False
+turn_right_3_multi_clause,"Take a right here, then stop in front of the bank.",turn_right,multi_clause,turn_right_3,rules,take a right here,turn_right,1.0,True
+turn_right_3_landmark,Take a right where the bus is turning.,turn_right,landmark,turn_right_3,rules,take a right where the bus is turning,turn_right,1.0,True
+lane_left_1_clean,Change to the left lane.,lane_left,clean,lane_left_1,rules,change to the left lane,lane_left,1.0,True
+lane_left_1_filler,uh can you like get into the left lane real quick,lane_left,filler,lane_left_1,rules,uh can you like get into the left lane real quick,lane_left,1.0,True
+lane_left_1_typo_asr,change to the left lain,lane_left,typo_asr,lane_left_1,rules,change to the left lain,turn_left,1.0,False
+lane_left_1_synonym,Move over one lane to the left.,lane_left,synonym,lane_left_1,rules,move over one lane to the left,lane_left,1.0,True
+lane_left_1_indirect,"We'll need to be on the left side for the exit coming up, so shift over now.",lane_left,indirect,lane_left_1,rules,we'll need to be on the left side for the exit coming up,turn_left,1.0,False
+lane_left_1_negation,"Don't stay in this lane, switch to the left lane.",lane_left,negation,lane_left_1,rules,don't stay in this lane,straight,1.0,False
+lane_left_1_multi_clause,Change to the left lane and then turn left at the light.,lane_left,multi_clause,lane_left_1,rules,change to the left lane,lane_left,1.0,True
+lane_left_1_landmark,Merge left before the parked delivery truck.,lane_left,landmark,lane_left_1,rules,merge left,lane_left,1.0,True
+lane_left_2_clean,Merge into the left lane.,lane_left,clean,lane_left_2,rules,merge into the left lane,lane_left,1.0,True
+lane_left_2_filler,so um merge into the left lane please,lane_left,filler,lane_left_2,rules,so um merge into the left lane please,lane_left,1.0,True
+lane_left_2_typo_asr,merge in to the lefft lane,lane_left,typo_asr,lane_left_2,rules,merge in to the lefft lane,other,1.0,False
+lane_left_2_synonym,Get over to the left.,lane_left,synonym,lane_left_2,rules,get over to the left,lane_left,1.0,True
+lane_left_2_indirect,"This lane ends soon, slide over to the lane on our left.",lane_left,indirect,lane_left_2,rules,slide over to the lane on our left,lane_left,1.0,True
+lane_left_2_negation,"Not the right lane, merge into the left lane.",lane_left,negation,lane_left_2,rules,not the right lane,lane_right,1.0,False
+lane_left_2_multi_clause,"Merge into the left lane, then keep going straight.",lane_left,multi_clause,lane_left_2,rules,merge into the left lane,lane_left,1.0,True
+lane_left_2_landmark,Merge into the left lane after the black SUV passes.,lane_left,landmark,lane_left_2,rules,merge into the left lane,lane_left,1.0,True
+lane_left_3_clean,Switch to the left lane.,lane_left,clean,lane_left_3,rules,switch to the left lane,lane_left,1.0,True
+lane_left_3_filler,hey uh switch to the left lane ok,lane_left,filler,lane_left_3,rules,hey uh switch to the left lane ok,lane_left,1.0,True
+lane_left_3_typo_asr,switch to the left layne,lane_left,typo_asr,lane_left_3,rules,switch to the left layne,lane_left,1.0,True
+lane_left_3_synonym,Move into the lane on the left.,lane_left,synonym,lane_left_3,rules,move into the lane on the left,lane_left,1.0,True
+lane_left_3_indirect,"The car ahead is slow, let's pass it on the left.",lane_left,indirect,lane_left_3,rules,let's pass it on the left,turn_left,1.0,False
+lane_left_3_negation,"Don't turn, just switch to the left lane.",lane_left,negation,lane_left_3,rules,just switch to the left lane,lane_left,1.0,True
+lane_left_3_multi_clause,Switch to the left lane and then make a left at the next light.,lane_left,multi_clause,lane_left_3,rules,switch to the left lane,lane_left,1.0,True
+lane_left_3_landmark,Switch to the left lane before the bus stop.,lane_left,landmark,lane_left_3,rules,switch to the left lane,lane_left,1.0,True
+lane_right_1_clean,Change to the right lane.,lane_right,clean,lane_right_1,rules,change to the right lane,lane_right,1.0,True
+lane_right_1_filler,uh can you get into the right lane real quick,lane_right,filler,lane_right_1,rules,uh can you get into the right lane real quick,lane_right,1.0,True
+lane_right_1_typo_asr,change to the rite lane,lane_right,typo_asr,lane_right_1,rules,change to the rite lane,other,1.0,False
+lane_right_1_synonym,Move over one lane to the right.,lane_right,synonym,lane_right_1,rules,move over one lane to the right,lane_right,1.0,True
+lane_right_1_indirect,"Our exit is on the right, so we should be on that side now.",lane_right,indirect,lane_right_1,rules,our exit is on the right,turn_right,1.0,False
+lane_right_1_negation,"Don't stay in this lane, switch to the right lane.",lane_right,negation,lane_right_1,rules,don't stay in this lane,straight,1.0,False
+lane_right_1_multi_clause,Change to the right lane and then turn right at the light.,lane_right,multi_clause,lane_right_1,rules,change to the right lane,lane_right,1.0,True
+lane_right_1_landmark,Merge right after the white van.,lane_right,landmark,lane_right_1,rules,merge right,lane_right,1.0,True
+lane_right_2_clean,Merge into the right lane.,lane_right,clean,lane_right_2,rules,merge into the right lane,lane_right,1.0,True
+lane_right_2_filler,so um merge into the right lane please,lane_right,filler,lane_right_2,rules,so um merge into the right lane please,lane_right,1.0,True
+lane_right_2_typo_asr,merge in to the right lain,lane_right,typo_asr,lane_right_2,rules,merge in to the right lain,lane_right,1.0,True
+lane_right_2_synonym,Get over to the right.,lane_right,synonym,lane_right_2,rules,get over to the right,lane_right,1.0,True
+lane_right_2_indirect,"This lane turns left up ahead, slide over to the lane on our right.",lane_right,indirect,lane_right_2,rules,this lane turns left up ahead,lane_left,1.0,False
+lane_right_2_negation,"Not the left lane, merge into the right lane.",lane_right,negation,lane_right_2,rules,not the left lane,lane_left,1.0,False
+lane_right_2_multi_clause,"Merge into the right lane, then pull over at the corner.",lane_right,multi_clause,lane_right_2,rules,merge into the right lane,lane_right,1.0,True
+lane_right_2_landmark,Merge into the right lane before the construction cones.,lane_right,landmark,lane_right_2,rules,merge into the right lane,lane_right,1.0,True
+lane_right_3_clean,Switch to the right lane.,lane_right,clean,lane_right_3,rules,switch to the right lane,lane_right,1.0,True
+lane_right_3_filler,hey uh switch to the right lane ok,lane_right,filler,lane_right_3,rules,hey uh switch to the right lane ok,lane_right,1.0,True
+lane_right_3_typo_asr,swich to the right lane,lane_right,typo_asr,lane_right_3,rules,swich to the right lane,lane_right,1.0,True
+lane_right_3_synonym,Move into the lane on the right.,lane_right,synonym,lane_right_3,rules,move into the lane on the right,lane_right,1.0,True
+lane_right_3_indirect,"There's a car stopped in front of us, go around it on the right.",lane_right,indirect,lane_right_3,rules,go around it on the right,turn_right,1.0,False
+lane_right_3_negation,"Don't turn, just switch to the right lane.",lane_right,negation,lane_right_3,rules,just switch to the right lane,lane_right,1.0,True
+lane_right_3_multi_clause,Switch to the right lane and then take the next right.,lane_right,multi_clause,lane_right_3,rules,switch to the right lane,lane_right,1.0,True
+lane_right_3_landmark,Switch to the right lane once we pass the bridge.,lane_right,landmark,lane_right_3,rules,switch to the right lane,lane_right,1.0,True
+stop_1_clean,Stop at the next stop sign.,stop,clean,stop_1,rules,stop at the next stop sign,stop,1.0,True
+stop_1_filler,uh yeah stop at the next stop sign ok,stop,filler,stop_1,rules,uh yeah stop at the next stop sign ok,stop,1.0,True
+stop_1_typo_asr,stahp at the next stop sign,stop,typo_asr,stop_1,rules,stahp at the next stop sign,other,1.0,False
+stop_1_synonym,Come to a halt at the next stop sign.,stop,synonym,stop_1,rules,come to a halt at the next stop sign,stop,1.0,True
+stop_1_indirect,"There's a stop sign coming up, make sure we're not rolling through it.",stop,indirect,stop_1,rules,there's a stop sign coming up,other,1.0,False
+stop_1_negation,"Don't run the stop sign, stop.",stop,negation,stop_1,rules,stop,stop,1.0,True
+stop_1_multi_clause,Stop at the stop sign and then turn left.,stop,multi_clause,stop_1,rules,stop at the stop sign,stop,1.0,True
+stop_1_landmark,Stop at the stop sign next to the school.,stop,landmark,stop_1,rules,stop at the stop sign next to the school,stop,1.0,True
+stop_2_clean,Pull over here.,stop,clean,stop_2,rules,pull over here,stop,1.0,True
+stop_2_filler,um okay just pull over here please,stop,filler,stop_2,rules,um okay just pull over here please,stop,1.0,True
+stop_2_typo_asr,pull ova here,stop,typo_asr,stop_2,rules,pull ova here,other,1.0,False
+stop_2_synonym,Park by the curb here.,stop,synonym,stop_2,rules,park by the curb here,stop,1.0,True
+stop_2_indirect,"This is my place, you can let me out here.",stop,indirect,stop_2,rules,this is my place,other,1.0,False
+stop_2_negation,"Don't keep driving, pull over here.",stop,negation,stop_2,rules,pull over here,stop,1.0,True
+stop_2_multi_clause,Pull over here and wait for my friend.,stop,multi_clause,stop_2,rules,pull over here and wait for my friend,stop,1.0,True
+stop_2_landmark,Pull over in front of the blue mailbox.,stop,landmark,stop_2,rules,pull over in front of the blue mailbox,stop,1.0,True
+stop_3_clean,Stop for the pedestrian.,stop,clean,stop_3,rules,stop for the pedestrian,stop,1.0,True
+stop_3_filler,whoa whoa stop for the pedestrian,stop,filler,stop_3,rules,whoa whoa stop for the pedestrian,stop,1.0,True
+stop_3_typo_asr,stop for the pedestrain,stop,typo_asr,stop_3,rules,stop for the pedestrain,stop,1.0,True
+stop_3_synonym,Brake for the person crossing.,stop,synonym,stop_3,rules,brake for the person crossing,other,1.0,False
+stop_3_indirect,Someone is walking across the road in front of us.,stop,indirect,stop_3,rules,someone is walking across the road in front of us,other,1.0,False
+stop_3_negation,"Don't go yet, stop for the pedestrian.",stop,negation,stop_3,rules,stop for the pedestrian,stop,1.0,True
+stop_3_multi_clause,"Stop for the pedestrian, then continue straight.",stop,multi_clause,stop_3,rules,stop for the pedestrian,stop,1.0,True
+stop_3_landmark,Stop before the crosswalk where the kids are.,stop,landmark,stop_3,rules,stop,stop,1.0,True
+straight_1_clean,Go straight through the intersection.,straight,clean,straight_1,rules,go straight through the intersection,straight,1.0,True
+straight_1_filler,uh just go straight through the intersection yeah,straight,filler,straight_1,rules,uh just go straight through the intersection yeah,straight,1.0,True
+straight_1_typo_asr,go strait through the intersection,straight,typo_asr,straight_1,rules,go strait through the intersection,other,1.0,False
+straight_1_synonym,Head forward through the intersection.,straight,synonym,straight_1,rules,head forward through the intersection,other,1.0,False
+straight_1_indirect,"We don't need to turn here, our street is a few more blocks ahead.",straight,indirect,straight_1,rules,we don't need to turn here,other,1.0,False
+straight_1_negation,"Don't turn left, go straight through the intersection.",straight,negation,straight_1,rules,don't turn left,turn_left,1.0,False
+straight_1_multi_clause,Go straight through the intersection and then turn right at the next one.,straight,multi_clause,straight_1,rules,go straight through the intersection,straight,1.0,True
+straight_1_landmark,Go straight past the McDonald's.,straight,landmark,straight_1,rules,go straight past the mcdonald's,straight,1.0,True
+straight_2_clean,Keep going straight in this lane.,straight,clean,straight_2,rules,keep going straight in this lane,straight,1.0,True
+straight_2_filler,okay so um keep going straight in this lane,straight,filler,straight_2,rules,okay so um keep going straight in this lane,straight,1.0,True
+straight_2_typo_asr,keep going straigt in this lane,straight,typo_asr,straight_2,rules,keep going straigt in this lane,straight,1.0,True
+straight_2_synonym,Stay in this lane.,straight,synonym,straight_2,rules,stay in this lane,straight,1.0,True
+straight_2_indirect,"We're on the right road, no need to change anything.",straight,indirect,straight_2,rules,we're on the right road,turn_right,1.0,False
+straight_2_negation,"Don't change lanes, keep going straight.",straight,negation,straight_2,rules,keep going straight,straight,1.0,True
+straight_2_multi_clause,Keep going straight for now and then take the second left.,straight,multi_clause,straight_2,rules,keep going straight for now,straight,1.0,True
+straight_2_landmark,Keep going straight until you see the tall tower.,straight,landmark,straight_2,rules,keep going straight,straight,1.0,True
+straight_3_clean,Continue straight ahead.,straight,clean,straight_3,rules,continue straight ahead,straight,1.0,True
+straight_3_filler,hey uh just continue straight ahead,straight,filler,straight_3,rules,hey uh just continue straight ahead,straight,1.0,True
+straight_3_typo_asr,continu straight ahed,straight,typo_asr,straight_3,rules,continu straight ahed,straight,1.0,True
+straight_3_synonym,Carry on forward.,straight,synonym,straight_3,rules,carry on forward,other,1.0,False
+straight_3_indirect,The restaurant is further down this same road.,straight,indirect,straight_3,rules,the restaurant is further down this same road,other,1.0,False
+straight_3_negation,"Don't turn right here, continue straight ahead.",straight,negation,straight_3,rules,don't turn right here,turn_right,1.0,False
+straight_3_multi_clause,Continue straight ahead and then stop at the light.,straight,multi_clause,straight_3,rules,continue straight ahead,straight,1.0,True
+straight_3_landmark,Continue straight past the park.,straight,landmark,straight_3,rules,continue straight past the park,straight,1.0,True
+other_1_no_action,What a nice day it is.,other,no_action,other_1,rules,what a nice day it is,other,1.0,True
+other_2_no_action,Can you turn the music down?,other,no_action,other_2,rules,can you turn the music down,other,1.0,True
+other_3_no_action,Is it going to rain later?,other,no_action,other_3,rules,is it going to rain later,other,1.0,True
+other_4_no_action,Thanks for the ride.,other,no_action,other_4,rules,thanks for the ride,other,1.0,True
+other_5_no_action,How long until we get there?,other,no_action,other_5,rules,how long,other,1.0,True
+other_6_no_action,Turn on the air conditioning please.,other,no_action,other_6,rules,turn on the air conditioning please,other,1.0,True
+other_7_no_action,I'm running a little late.,other,no_action,other_7,rules,i'm running a little late,other,1.0,True
+other_8_no_action,Do you know a good pizza place?,other,no_action,other_8,rules,do you know a good pizza place,other,1.0,True
+other_9_no_action,Roll the window up a bit.,other,no_action,other_9,rules,roll the window up a bit,other,1.0,True
+other_10_no_action,Let's take the scenic route today.,other,no_action,other_10,rules,let's take the scenic route today,other,1.0,True
+turn_left_1_clean,Turn left at the next intersection.,turn_left,clean,turn_left_1,word2vec,turn left at the next intersection,turn_left,0.9987310193135094,True
+turn_left_1_filler,uh so yeah can you like turn left up here at the intersection,turn_left,filler,turn_left_1,word2vec,uh so yeah can you like turn left up here at the intersection,turn_left,0.9984112299312125,True
+turn_left_1_typo_asr,tern left at the next intersecshun,turn_left,typo_asr,turn_left_1,word2vec,tern left at the next intersecshun,turn_left,0.9998502476917578,True
+turn_left_1_synonym,Hang a left at the next intersection.,turn_left,synonym,turn_left_1,word2vec,hang a left at the next intersection,turn_left,0.9982456729631494,True
+turn_left_1_indirect,My friend's place is down the street on the left side after this intersection.,turn_left,indirect,turn_left_1,word2vec,my friend's place is down the street on the left side,turn_left,0.9045226337221098,True
+turn_left_1_negation,"Don't go straight here, turn left.",turn_left,negation,turn_left_1,word2vec,don't go straight here,straight,0.999937051227153,False
+turn_left_1_multi_clause,Turn left at the intersection and then pull over by the cafe.,turn_left,multi_clause,turn_left_1,word2vec,turn left at the intersection,turn_left,0.9998440874214621,True
+turn_left_1_landmark,Turn left right after the gas station.,turn_left,landmark,turn_left_1,word2vec,turn left right,turn_right,0.9474186920065956,False
+turn_left_2_clean,Make a left at the light.,turn_left,clean,turn_left_2,word2vec,make a left at the light,turn_left,0.9968425884679846,True
+turn_left_2_filler,okay um just make a left at the light please,turn_left,filler,turn_left_2,word2vec,okay um just make a left at the light please,turn_left,0.9993939446382106,True
+turn_left_2_typo_asr,make a lef at the lite,turn_left,typo_asr,turn_left_2,word2vec,make a lef at the lite,turn_left,0.8135936715732973,True
+turn_left_2_synonym,Take the next left at the signal.,turn_left,synonym,turn_left_2,word2vec,take the next left at the signal,turn_left,0.98242420872925,True
+turn_left_2_indirect,The entrance to the parking garage is to our left at the light.,turn_left,indirect,turn_left_2,word2vec,the entrance to the parking garage is to our left at the light,turn_left,0.7342976371410771,True
+turn_left_2_negation,"Not right, left at the light.",turn_left,negation,turn_left_2,word2vec,not right,turn_right,0.999999975107128,False
+turn_left_2_multi_clause,"Make a left at the light, then go straight for two blocks.",turn_left,multi_clause,turn_left_2,word2vec,make a left at the light,turn_left,0.9968425884679846,True
+turn_left_2_landmark,Make a left where the red truck is parked.,turn_left,landmark,turn_left_2,word2vec,make a left where the red truck is parked,other,0.4939660573547876,False
+turn_left_3_clean,Take a left turn here.,turn_left,clean,turn_left_3,word2vec,take a left turn here,turn_left,0.9999919313180774,True
+turn_left_3_filler,hey could you maybe take a left turn here,turn_left,filler,turn_left_3,word2vec,hey could you maybe take a left turn here,turn_left,0.9998503504599199,True
+turn_left_3_typo_asr,take a left tern hear,turn_left,typo_asr,turn_left_3,word2vec,take a left tern hear,turn_left,0.9999995783243187,True
+turn_left_3_synonym,Go left here.,turn_left,synonym,turn_left_3,word2vec,go left here,turn_left,0.9999909107645691,True
+turn_left_3_indirect,"We need to head west, and that's this street on the left.",turn_left,indirect,turn_left_3,word2vec,and that's this street on the left,turn_left,0.9985973211898537,True
+turn_left_3_negation,"Don't turn right, take the left.",turn_left,negation,turn_left_3,word2vec,don't turn right,turn_right,0.9999996561930605,False
+turn_left_3_multi_clause,Take a left here and then stop at the second house.,turn_left,multi_clause,turn_left_3,word2vec,take a left here,turn_left,0.9999996907785494,True
+turn_left_3_landmark,Take a left at the street with the church on the corner.,turn_left,landmark,turn_left_3,word2vec,take a left at the street with the church on the corner,turn_left,0.7219329557254721,True
+turn_right_1_clean,Turn right at the next intersection.,turn_right,clean,turn_right_1,word2vec,turn right at the next intersection,turn_right,0.9946498789122812,True
+turn_right_1_filler,uh yeah so turn right at the next intersection i think,turn_right,filler,turn_right_1,word2vec,uh yeah so turn right at the next intersection i think,turn_right,0.995716550736439,True
+turn_right_1_typo_asr,turn write at the next intersection,turn_right,typo_asr,turn_right_1,word2vec,turn write at the next intersection,other,0.8574157916320946,False
+turn_right_1_synonym,Hang a right at the next intersection.,turn_right,synonym,turn_right_1,word2vec,hang a right at the next intersection,turn_right,0.9879654586943668,True
+turn_right_1_indirect,The hospital is on the street to our right at the next corner.,turn_right,indirect,turn_right_1,word2vec,the hospital is on the street to our right at the next corner,turn_right,0.9559306119344247,True
+turn_right_1_negation,"Don't turn left, turn right at the intersection.",turn_right,negation,turn_right_1,word2vec,don't turn left,turn_left,0.9999999852260855,False
+turn_right_1_multi_clause,"Turn right at the intersection, then merge into the left lane.",turn_right,multi_clause,turn_right_1,word2vec,turn right at the intersection,turn_right,0.9988844262543293,True
+turn_right_1_landmark,Turn right just past the Starbucks.,turn_right,landmark,turn_right_1,word2vec,turn right just past the starbucks,turn_right,0.9943094683358673,True
+turn_right_2_clean,Make a right at the stop sign.,turn_right,clean,turn_right_2,word2vec,make a right at the stop sign,turn_right,0.9984390394715528,True
+turn_right_2_filler,okay so like make a right at the stop sign ok,turn_right,filler,turn_right_2,word2vec,okay so like make a right at the stop sign ok,turn_right,0.9981128463913435,True
+turn_right_2_typo_asr,make a rite at the stop sign,turn_right,typo_asr,turn_right_2,word2vec,make a rite at the stop sign,stop,0.9759559038450617,False
+turn_right_2_synonym,Take a right at the stop sign.,turn_right,synonym,turn_right_2,word2vec,take a right at the stop sign,turn_right,0.999958858949605,True
+turn_right_2_indirect,My office is down the road that goes right from the stop sign.,turn_right,indirect,turn_right_2,word2vec,my office is down the road that goes right from the stop sign,turn_right,0.9054755187605024,True
+turn_right_2_negation,"Not straight, make a right at the stop sign.",turn_right,negation,turn_right_2,word2vec,not straight,straight,0.9999999999998861,False
+turn_right_2_multi_clause,Make a right at the stop sign and then keep going straight.,turn_right,multi_clause,turn_right_2,word2vec,make a right at the stop sign,turn_right,0.9984390394715528,True
+turn_right_2_landmark,Make a right at the stop sign by the yellow house.,turn_right,landmark,turn_right_2,word2vec,make a right at the stop sign by the yellow house,turn_right,0.9652233362729837,True
+turn_right_3_clean,Take a right turn here.,turn_right,clean,turn_right_3,word2vec,take a right turn here,turn_right,0.9996149452082604,True
+turn_right_3_filler,umm take a right turn here i guess,turn_right,filler,turn_right_3,word2vec,umm take a right turn here i guess,turn_right,0.9991975323267979,True
+turn_right_3_typo_asr,take a right turnn heer,turn_right,typo_asr,turn_right_3,word2vec,take a right turnn heer,turn_right,0.9999999330746361,True
+turn_right_3_synonym,Go right here.,turn_right,synonym,turn_right_3,word2vec,go right here,turn_right,0.9986389304030231,True
+turn_right_3_indirect,"The hotel is that way, on the right side street here.",turn_right,indirect,turn_right_3,word2vec,on the right side street here,turn_right,0.9418970843509693,True
+turn_right_3_negation,"Don't go left, take a right turn here.",turn_right,negation,turn_right_3,word2vec,don't go left,turn_left,0.9998760225037702,False
+turn_right_3_multi_clause,"Take a right here, then stop in front of the bank.",turn_right,multi_clause,turn_right_3,word2vec,take a right here,turn_right,0.9999970513135399,True
+turn_right_3_landmark,Take a right where the bus is turning.,turn_right,landmark,turn_right_3,word2vec,take a right where the bus is turning,turn_right,0.997653318854517,True
+lane_left_1_clean,Change to the left lane.,lane_left,clean,lane_left_1,word2vec,change to the left lane,lane_left,0.999999276685799,True
+lane_left_1_filler,uh can you like get into the left lane real quick,lane_left,filler,lane_left_1,word2vec,uh can you like get into the left lane real quick,lane_left,0.7956437108700736,True
+lane_left_1_typo_asr,change to the left lain,lane_left,typo_asr,lane_left_1,word2vec,change to the left lain,lane_left,0.5350815618065735,True
+lane_left_1_synonym,Move over one lane to the left.,lane_left,synonym,lane_left_1,word2vec,move over one lane to the left,lane_left,0.9999388511576793,True
+lane_left_1_indirect,"We'll need to be on the left side for the exit coming up, so shift over now.",lane_left,indirect,lane_left_1,word2vec,we'll need to be on the left side for the exit coming up,lane_left,0.7017870829068283,True
+lane_left_1_negation,"Don't stay in this lane, switch to the left lane.",lane_left,negation,lane_left_1,word2vec,don't stay in this lane,straight,0.9997221232462539,False
+lane_left_1_multi_clause,Change to the left lane and then turn left at the light.,lane_left,multi_clause,lane_left_1,word2vec,change to the left lane,lane_left,0.999999276685799,True
+lane_left_1_landmark,Merge left before the parked delivery truck.,lane_left,landmark,lane_left_1,word2vec,merge left,lane_left,0.9999958588410486,True
+lane_left_2_clean,Merge into the left lane.,lane_left,clean,lane_left_2,word2vec,merge into the left lane,lane_left,0.9999838662604092,True
+lane_left_2_filler,so um merge into the left lane please,lane_left,filler,lane_left_2,word2vec,so um merge into the left lane please,lane_left,0.9996581552704403,True
+lane_left_2_typo_asr,merge in to the lefft lane,lane_left,typo_asr,lane_left_2,word2vec,merge in to the lefft lane,lane_left,0.9809621941727431,True
+lane_left_2_synonym,Get over to the left.,lane_left,synonym,lane_left_2,word2vec,get over to the left,lane_left,0.9725347707632018,True
+lane_left_2_indirect,"This lane ends soon, slide over to the lane on our left.",lane_left,indirect,lane_left_2,word2vec,slide over to the lane on our left,lane_left,0.9999748996006285,True
+lane_left_2_negation,"Not the right lane, merge into the left lane.",lane_left,negation,lane_left_2,word2vec,not the right lane,lane_right,0.9999999784406284,False
+lane_left_2_multi_clause,"Merge into the left lane, then keep going straight.",lane_left,multi_clause,lane_left_2,word2vec,merge into the left lane,lane_left,0.9999838662604092,True
+lane_left_2_landmark,Merge into the left lane after the black SUV passes.,lane_left,landmark,lane_left_2,word2vec,merge into the left lane,lane_left,0.9999838662604092,True
+lane_left_3_clean,Switch to the left lane.,lane_left,clean,lane_left_3,word2vec,switch to the left lane,lane_left,0.9994411158125106,True
+lane_left_3_filler,hey uh switch to the left lane ok,lane_left,filler,lane_left_3,word2vec,hey uh switch to the left lane ok,lane_left,0.9994411158125106,True
+lane_left_3_typo_asr,switch to the left layne,lane_left,typo_asr,lane_left_3,word2vec,switch to the left layne,other,0.681590240673976,False
+lane_left_3_synonym,Move into the lane on the left.,lane_left,synonym,lane_left_3,word2vec,move into the lane on the left,lane_left,0.9962093793532142,True
+lane_left_3_indirect,"The car ahead is slow, let's pass it on the left.",lane_left,indirect,lane_left_3,word2vec,let's pass it on the left,turn_left,0.94842290744733,False
+lane_left_3_negation,"Don't turn, just switch to the left lane.",lane_left,negation,lane_left_3,word2vec,just switch to the left lane,lane_left,0.939369350454066,True
+lane_left_3_multi_clause,Switch to the left lane and then make a left at the next light.,lane_left,multi_clause,lane_left_3,word2vec,switch to the left lane,lane_left,0.9994411158125106,True
+lane_left_3_landmark,Switch to the left lane before the bus stop.,lane_left,landmark,lane_left_3,word2vec,switch to the left lane,lane_left,0.9994411158125106,True
+lane_right_1_clean,Change to the right lane.,lane_right,clean,lane_right_1,word2vec,change to the right lane,lane_right,0.9996010059624209,True
+lane_right_1_filler,uh can you get into the right lane real quick,lane_right,filler,lane_right_1,word2vec,uh can you get into the right lane real quick,lane_right,0.9999641434700703,True
+lane_right_1_typo_asr,change to the rite lane,lane_right,typo_asr,lane_right_1,word2vec,change to the rite lane,lane_left,0.9989436003711366,False
+lane_right_1_synonym,Move over one lane to the right.,lane_right,synonym,lane_right_1,word2vec,move over one lane to the right,lane_right,0.9999682439477353,True
+lane_right_1_indirect,"Our exit is on the right, so we should be on that side now.",lane_right,indirect,lane_right_1,word2vec,our exit is on the right,turn_right,0.9121343987831448,False
+lane_right_1_negation,"Don't stay in this lane, switch to the right lane.",lane_right,negation,lane_right_1,word2vec,don't stay in this lane,straight,0.9997221232462539,False
+lane_right_1_multi_clause,Change to the right lane and then turn right at the light.,lane_right,multi_clause,lane_right_1,word2vec,change to the right lane,lane_right,0.9996010059624209,True
+lane_right_1_landmark,Merge right after the white van.,lane_right,landmark,lane_right_1,word2vec,merge right,lane_right,0.9999991156656494,True
+lane_right_2_clean,Merge into the right lane.,lane_right,clean,lane_right_2,word2vec,merge into the right lane,lane_right,0.9999958969906659,True
+lane_right_2_filler,so um merge into the right lane please,lane_right,filler,lane_right_2,word2vec,so um merge into the right lane please,lane_right,0.9998448085417752,True
+lane_right_2_typo_asr,merge in to the right lain,lane_right,typo_asr,lane_right_2,word2vec,merge in to the right lain,lane_right,0.8401090630801644,True
+lane_right_2_synonym,Get over to the right.,lane_right,synonym,lane_right_2,word2vec,get over to the right,lane_right,0.9978396455022702,True
+lane_right_2_indirect,"This lane turns left up ahead, slide over to the lane on our right.",lane_right,indirect,lane_right_2,word2vec,this lane turns left up ahead,lane_left,0.981832572957641,False
+lane_right_2_negation,"Not the left lane, merge into the right lane.",lane_right,negation,lane_right_2,word2vec,not the left lane,lane_left,0.9999999279783923,False
+lane_right_2_multi_clause,"Merge into the right lane, then pull over at the corner.",lane_right,multi_clause,lane_right_2,word2vec,merge into the right lane,lane_right,0.9999958969906659,True
+lane_right_2_landmark,Merge into the right lane before the construction cones.,lane_right,landmark,lane_right_2,word2vec,merge into the right lane,lane_right,0.9999958969906659,True
+lane_right_3_clean,Switch to the right lane.,lane_right,clean,lane_right_3,word2vec,switch to the right lane,lane_right,0.9999010147736455,True
+lane_right_3_filler,hey uh switch to the right lane ok,lane_right,filler,lane_right_3,word2vec,hey uh switch to the right lane ok,lane_right,0.9999010147736455,True
+lane_right_3_typo_asr,swich to the right lane,lane_right,typo_asr,lane_right_3,word2vec,swich to the right lane,lane_right,0.9999976047150587,True
+lane_right_3_synonym,Move into the lane on the right.,lane_right,synonym,lane_right_3,word2vec,move into the lane on the right,lane_right,0.9999376926465321,True
+lane_right_3_indirect,"There's a car stopped in front of us, go around it on the right.",lane_right,indirect,lane_right_3,word2vec,go around it on the right,other,0.8787646243239137,False
+lane_right_3_negation,"Don't turn, just switch to the right lane.",lane_right,negation,lane_right_3,word2vec,just switch to the right lane,lane_right,0.9031196360220087,True
+lane_right_3_multi_clause,Switch to the right lane and then take the next right.,lane_right,multi_clause,lane_right_3,word2vec,switch to the right lane,lane_right,0.9999010147736455,True
+lane_right_3_landmark,Switch to the right lane once we pass the bridge.,lane_right,landmark,lane_right_3,word2vec,switch to the right lane,lane_right,0.9999010147736455,True
+stop_1_clean,Stop at the next stop sign.,stop,clean,stop_1,word2vec,stop at the next stop sign,stop,0.9984938968064699,True
+stop_1_filler,uh yeah stop at the next stop sign ok,stop,filler,stop_1,word2vec,uh yeah stop at the next stop sign ok,stop,0.9984938968064699,True
+stop_1_typo_asr,stahp at the next stop sign,stop,typo_asr,stop_1,word2vec,stahp at the next stop sign,stop,0.9191073004532041,True
+stop_1_synonym,Come to a halt at the next stop sign.,stop,synonym,stop_1,word2vec,come to a halt at the next stop sign,stop,0.5780798285028329,True
+stop_1_indirect,"There's a stop sign coming up, make sure we're not rolling through it.",stop,indirect,stop_1,word2vec,there's a stop sign coming up,stop,0.5907647398540836,True
+stop_1_negation,"Don't run the stop sign, stop.",stop,negation,stop_1,word2vec,stop,stop,0.9999999999954634,True
+stop_1_multi_clause,Stop at the stop sign and then turn left.,stop,multi_clause,stop_1,word2vec,stop at the stop sign,stop,0.9999408151566818,True
+stop_1_landmark,Stop at the stop sign next to the school.,stop,landmark,stop_1,word2vec,stop at the stop sign next to the school,stop,0.9909626144678296,True
+stop_2_clean,Pull over here.,stop,clean,stop_2,word2vec,pull over here,stop,0.999160401503749,True
+stop_2_filler,um okay just pull over here please,stop,filler,stop_2,word2vec,um okay just pull over here please,stop,0.7700740593685592,True
+stop_2_typo_asr,pull ova here,stop,typo_asr,stop_2,word2vec,pull ova here,stop,0.9999999702315068,True
+stop_2_synonym,Park by the curb here.,stop,synonym,stop_2,word2vec,park by the curb here,other,0.9564940650952162,False
+stop_2_indirect,"This is my place, you can let me out here.",stop,indirect,stop_2,word2vec,this is my place,turn_left,0.78930668156542,False
+stop_2_negation,"Don't keep driving, pull over here.",stop,negation,stop_2,word2vec,pull over here,stop,0.999160401503749,True
+stop_2_multi_clause,Pull over here and wait for my friend.,stop,multi_clause,stop_2,word2vec,pull over here and wait for my friend,stop,0.9999989085907347,True
+stop_2_landmark,Pull over in front of the blue mailbox.,stop,landmark,stop_2,word2vec,pull over in front of the blue mailbox,stop,0.9861819867327504,True
+stop_3_clean,Stop for the pedestrian.,stop,clean,stop_3,word2vec,stop for the pedestrian,stop,0.9757404497329222,True
+stop_3_filler,whoa whoa stop for the pedestrian,stop,filler,stop_3,word2vec,whoa whoa stop for the pedestrian,stop,0.9757404497329222,True
+stop_3_typo_asr,stop for the pedestrain,stop,typo_asr,stop_3,word2vec,stop for the pedestrain,stop,0.9994997077296468,True
+stop_3_synonym,Brake for the person crossing.,stop,synonym,stop_3,word2vec,brake for the person crossing,stop,0.9735537248194162,True
+stop_3_indirect,Someone is walking across the road in front of us.,stop,indirect,stop_3,word2vec,someone is walking across the road in front of us,stop,0.935186171955967,True
+stop_3_negation,"Don't go yet, stop for the pedestrian.",stop,negation,stop_3,word2vec,stop for the pedestrian,stop,0.9757404497329222,True
+stop_3_multi_clause,"Stop for the pedestrian, then continue straight.",stop,multi_clause,stop_3,word2vec,stop for the pedestrian,stop,0.9757404497329222,True
+stop_3_landmark,Stop before the crosswalk where the kids are.,stop,landmark,stop_3,word2vec,stop,stop,0.9999999999954634,True
+straight_1_clean,Go straight through the intersection.,straight,clean,straight_1,word2vec,go straight through the intersection,straight,0.9999975791339366,True
+straight_1_filler,uh just go straight through the intersection yeah,straight,filler,straight_1,word2vec,uh just go straight through the intersection yeah,straight,0.9999990987848932,True
+straight_1_typo_asr,go strait through the intersection,straight,typo_asr,straight_1,word2vec,go strait through the intersection,straight,0.9878136604539933,True
+straight_1_synonym,Head forward through the intersection.,straight,synonym,straight_1,word2vec,head forward through the intersection,straight,0.5404597338255598,True
+straight_1_indirect,"We don't need to turn here, our street is a few more blocks ahead.",straight,indirect,straight_1,word2vec,we don't need to turn here,other,0.8428705357475694,False
+straight_1_negation,"Don't turn left, go straight through the intersection.",straight,negation,straight_1,word2vec,don't turn left,turn_left,0.9999999852260855,False
+straight_1_multi_clause,Go straight through the intersection and then turn right at the next one.,straight,multi_clause,straight_1,word2vec,go straight through the intersection,straight,0.9999975791339366,True
+straight_1_landmark,Go straight past the McDonald's.,straight,landmark,straight_1,word2vec,go straight past the mcdonald's,straight,0.9986516961603079,True
+straight_2_clean,Keep going straight in this lane.,straight,clean,straight_2,word2vec,keep going straight in this lane,straight,0.9999943234645513,True
+straight_2_filler,okay so um keep going straight in this lane,straight,filler,straight_2,word2vec,okay so um keep going straight in this lane,straight,0.9968893370686942,True
+straight_2_typo_asr,keep going straigt in this lane,straight,typo_asr,straight_2,word2vec,keep going straigt in this lane,straight,0.9996898984337604,True
+straight_2_synonym,Stay in this lane.,straight,synonym,straight_2,word2vec,stay in this lane,straight,0.9997221232462539,True
+straight_2_indirect,"We're on the right road, no need to change anything.",straight,indirect,straight_2,word2vec,we're on the right road,turn_right,0.9999588483796504,False
+straight_2_negation,"Don't change lanes, keep going straight.",straight,negation,straight_2,word2vec,keep going straight,straight,0.9999999860272928,True
+straight_2_multi_clause,Keep going straight for now and then take the second left.,straight,multi_clause,straight_2,word2vec,keep going straight for now,straight,0.9999833378208742,True
+straight_2_landmark,Keep going straight until you see the tall tower.,straight,landmark,straight_2,word2vec,keep going straight,straight,0.9999999860272928,True
+straight_3_clean,Continue straight ahead.,straight,clean,straight_3,word2vec,continue straight ahead,straight,0.9999999999995326,True
+straight_3_filler,hey uh just continue straight ahead,straight,filler,straight_3,word2vec,hey uh just continue straight ahead,straight,0.9999999998839098,True
+straight_3_typo_asr,continu straight ahed,straight,typo_asr,straight_3,word2vec,continu straight ahed,straight,0.9999999999998861,True
+straight_3_synonym,Carry on forward.,straight,synonym,straight_3,word2vec,carry on forward,other,0.8225483283157676,False
+straight_3_indirect,The restaurant is further down this same road.,straight,indirect,straight_3,word2vec,the restaurant is further down this same road,other,0.9877917554487805,False
+straight_3_negation,"Don't turn right here, continue straight ahead.",straight,negation,straight_3,word2vec,don't turn right here,turn_right,0.9999954835204606,False
+straight_3_multi_clause,Continue straight ahead and then stop at the light.,straight,multi_clause,straight_3,word2vec,continue straight ahead,straight,0.9999999999995326,True
+straight_3_landmark,Continue straight past the park.,straight,landmark,straight_3,word2vec,continue straight past the park,straight,0.9999978614607111,True
+other_1_no_action,What a nice day it is.,other,no_action,other_1,word2vec,what a nice day it is,other,0.9977161825382463,True
+other_2_no_action,Can you turn the music down?,other,no_action,other_2,word2vec,can you turn the music down,other,0.5178417499728173,True
+other_3_no_action,Is it going to rain later?,other,no_action,other_3,word2vec,is it going to rain later,turn_left,0.9786529725127652,False
+other_4_no_action,Thanks for the ride.,other,no_action,other_4,word2vec,thanks for the ride,lane_right,0.8136139598210155,False
+other_5_no_action,How long until we get there?,other,no_action,other_5,word2vec,how long,turn_left,0.9940600743135594,False
+other_6_no_action,Turn on the air conditioning please.,other,no_action,other_6,word2vec,turn on the air conditioning please,other,0.8876321400425387,True
+other_7_no_action,I'm running a little late.,other,no_action,other_7,word2vec,i'm running a little late,stop,0.9997580175149848,False
+other_8_no_action,Do you know a good pizza place?,other,no_action,other_8,word2vec,do you know a good pizza place,other,0.9995603684244762,True
+other_9_no_action,Roll the window up a bit.,other,no_action,other_9,word2vec,roll the window up a bit,turn_left,0.8860031394262585,False
+other_10_no_action,Let's take the scenic route today.,other,no_action,other_10,word2vec,let's take the scenic route today,other,0.49905113747981383,True

@@ -1,0 +1,55 @@
+{
+  "scene": "scene7",
+  "scenario_id": "3e1942159626505c",
+  "obstacle": "obs_car",
+  "period_s": 0.5,
+  "horizon_s": 12.0,
+  "t0": 20,
+  "predictor": "server",
+  "model_load_s": 4.0160791873931885,
+  "arms": {
+    "loop": {
+      "decisions": 22,
+      "collision": true,
+      "collision_t_rel_s": 10.5,
+      "final_speed_mps": 1.8349164964899,
+      "stopped": false,
+      "final_gap_m": -0.06351185550631833,
+      "min_gap_m": -0.06351185550631833,
+      "first_stop_mass_over_half_t_rel_s": 10.5,
+      "mean_stop_mass_moving_with_obstacle": 0.15321594682806228,
+      "max_stop_mass": 0.9051367079333152,
+      "decisions_changed_by_guide": 13,
+      "decisions_chosen_stops": 15,
+      "decisions_mtr_top1_stops": 2,
+      "last_t_rel_s": 10.700000000000001,
+      "seconds_per_prediction": 0.5098557797345248,
+      "wall_s": 12.796456336975098
+    },
+    "guard": {
+      "decisions": 25,
+      "collision": false,
+      "collision_t_rel_s": null,
+      "final_speed_mps": 0.0,
+      "stopped": true,
+      "final_gap_m": 2.9901039954188198,
+      "min_gap_m": 2.9901039954188198,
+      "first_stop_mass_over_half_t_rel_s": 9.0,
+      "mean_stop_mass_moving_with_obstacle": 0.1665301773105747,
+      "max_stop_mass": 0.9933341667429969,
+      "decisions_changed_by_guide": 11,
+      "decisions_chosen_stops": 17,
+      "decisions_mtr_top1_stops": 6,
+      "last_t_rel_s": 12.5,
+      "seconds_per_prediction": 0.5850727653503418,
+      "wall_s": 16.389305353164673
+    }
+  },
+  "open_loop": {
+    "decisions": 19,
+    "mean_stop_mass_with_obstacle": 0.10252693189598228,
+    "max_stop_mass": 0.8079929559982598,
+    "mtr_top1_runs_into_it": 13,
+    "rerank_top1_runs_into_it": 13
+  }
+}
